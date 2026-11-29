@@ -40,6 +40,8 @@ RUNNING = True
 WAKE = threading.Event()
 CONTINUITY_WAKE = threading.Event()
 FORECAST_WAKE = threading.Event()
+FORECAST_INTERVAL_SECONDS = 600
+FORECAST_STATE_CHECK_SECONDS = 30
 STATUS_LOCK = threading.Lock()
 DEVICE_IO_LOCK = threading.Lock()
 EVENTS: deque[dict[str, object]] = deque(maxlen=80)
@@ -2088,6 +2090,17 @@ def _forecast_api(path: str, payload: dict | None = None) -> dict:
         return json.load(response)
 
 
+def wait_for_forecast_refresh(entity_id: str, published_entities: list[str]) -> None:
+    """Republish the forecast promptly when Home Assistant loses runtime states."""
+    for _ in range(FORECAST_INTERVAL_SECONDS // FORECAST_STATE_CHECK_SECONDS):
+        if FORECAST_WAKE.wait(FORECAST_STATE_CHECK_SECONDS) or not RUNNING:
+            return
+        if get_home_assistant_state(entity_id) is None:
+            for forecast_entity in published_entities:
+                PUBLISHED_STATES.pop(forecast_entity, None)
+            return
+
+
 def local_solar_forecast_loop() -> None:
     options = load_options()
     if not TOKEN or not options.get("publish_to_home_assistant", True):
@@ -2169,6 +2182,7 @@ def local_solar_forecast_loop() -> None:
             training_day = None
         archived = records.get(tomorrow.isoformat()) if saved_records == serialized else None
         learning["next_forecast_saved_at"] = archived.get("issued_at") if archived else None
+        published_entities = [entity_id]
         publish_state(entity_id, forecast.get("total_kwh", "unavailable"), {
             **forecast,
             "tomorrow": next_day,
@@ -2184,7 +2198,9 @@ def local_solar_forecast_loop() -> None:
         }, 0)
         if saved_records == serialized:
             archive = accuracy_archive(records)
-            publish_state(f"sensor.{ENTITY_PREFIX}_solar_forecast_accuracy", len(archive), {
+            accuracy_entity = f"sensor.{ENTITY_PREFIX}_solar_forecast_accuracy"
+            published_entities.append(accuracy_entity)
+            publish_state(accuracy_entity, len(archive), {
                 "friendly_name": "Solar Forecast Accuracy Archive",
                 "icon": "mdi:chart-timeline-variant",
                 "forecasts": archive,
@@ -2199,13 +2215,15 @@ def local_solar_forecast_loop() -> None:
         }
         for suffix, (name, unit) in labels.items():
             value = values[suffix]
-            publish_state(f"{entity_id}_{suffix}", value if value is not None else "unavailable", {
+            metric_entity = f"{entity_id}_{suffix}"
+            published_entities.append(metric_entity)
+            publish_state(metric_entity, value if value is not None else "unavailable", {
                 "friendly_name": name,
                 "source": "Baiamonte local forecast",
                 "target_day": next_day["target_day"] if suffix == "tomorrow" else forecast["target_day"],
                 **({"unit_of_measurement": unit} if unit else {"device_class": "timestamp"}),
             }, 0)
-        FORECAST_WAKE.wait(600)
+        wait_for_forecast_refresh(entity_id, published_entities)
 
 
 def stop(_signum: int, _frame: object) -> None:
