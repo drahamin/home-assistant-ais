@@ -1,3 +1,7 @@
+## 1.4.11
+
+- Restore forecast entities after a Home Assistant restart without waiting for the next ten-minute model update.
+
 # Changelog
 
 ## 1.4.10

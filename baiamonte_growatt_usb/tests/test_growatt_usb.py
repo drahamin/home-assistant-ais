@@ -18,6 +18,35 @@ SPEC.loader.exec_module(growatt)
 
 
 class GrowattUsbTests(unittest.TestCase):
+    def test_missing_forecast_after_core_restart_invalidates_only_forecast_publish_cache(self):
+        forecast = "sensor.example_forecast"
+        remaining = "sensor.example_forecast_remaining"
+        solar = "sensor.example_solar_power"
+        with (
+            patch.object(growatt, "RUNNING", True),
+            patch.object(growatt, "FORECAST_WAKE") as wake,
+            patch.object(growatt, "get_home_assistant_state", return_value=None),
+            patch.object(growatt, "PUBLISHED_STATES", dict.fromkeys((forecast, remaining, solar))),
+        ):
+            wake.wait.return_value = False
+            growatt.wait_for_forecast_refresh(forecast, [forecast, remaining])
+            wake.wait.assert_called_once_with(growatt.FORECAST_STATE_CHECK_SECONDS)
+            self.assertEqual(set(growatt.PUBLISHED_STATES), {solar})
+
+    def test_present_forecast_retains_normal_model_refresh_interval(self):
+        with (
+            patch.object(growatt, "RUNNING", True),
+            patch.object(growatt, "FORECAST_WAKE") as wake,
+            patch.object(growatt, "get_home_assistant_state", return_value={"state": "4.95"}),
+        ):
+            wake.wait.return_value = False
+            growatt.wait_for_forecast_refresh("sensor.example_forecast", ["sensor.example_forecast"])
+            self.assertEqual(
+                wake.wait.call_count * growatt.FORECAST_STATE_CHECK_SECONDS,
+                growatt.FORECAST_INTERVAL_SECONDS,
+            )
+
+
     def test_power_balance_adds_charging_and_subtracts_discharge(self):
         self.assertEqual(growatt.derive_incoming_power(500, -200), 700.0)
         self.assertEqual(growatt.derive_incoming_power(500, 200), 300.0)
