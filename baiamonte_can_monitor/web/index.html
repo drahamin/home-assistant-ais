@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#080706">
+  <meta name="theme-color" content="#303030">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Baiamonte Battery">
@@ -13,6 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="app.css">
   <link rel="stylesheet" href="device-lights.css">
+  <link rel="stylesheet" href="operations.css">
 </head>
 <body>
   <svg class="sprite" aria-hidden="true"><defs>
@@ -26,9 +27,15 @@
   </defs></svg>
 
   <div class="shell">
-    <aside>
-      <div class="brand"><img src="brand-icon.png" alt=""><span><strong>Baiamonte Battery</strong><small>CAN · RS485 telemetry</small></span></div>
-      <nav aria-label="CAN Monitor pages">
+    <header class="operations-header">
+      <div class="operations-bar">
+        <div class="brand"><img src="icon-192.png" alt="" width="45" height="45"><span><small>Tenuta Baiamonte</small><strong>Battery Monitor</strong></span></div>
+        <div class="header-tools">
+          <div class="estate-note"><i id="side-light" aria-hidden="true"></i><span><b id="side-status">Connecting</b><small id="last-check">Waiting for first check</small></span></div>
+          <button id="refresh" type="button" aria-label="Refresh live telemetry" title="Refresh live telemetry"><svg aria-hidden="true"><use href="#i-refresh"/></svg></button>
+        </div>
+      </div>
+      <nav class="operations-tabs" aria-label="Battery Monitor pages">
         <button class="nav active" data-page="overview"><svg><use href="#i-overview"/></svg>Overview</button>
         <button class="nav" data-page="battery"><svg><use href="#i-battery"/></svg>Battery data</button>
         <button class="nav" data-page="trends"><svg><use href="#i-chart"/></svg>Trends</button>
@@ -37,74 +44,66 @@
         <button class="nav" data-page="diagnostics"><svg><use href="#i-pulse"/></svg>Diagnostics</button>
         <button class="nav" data-page="wiring"><svg><use href="#i-wire"/></svg>Wiring help</button>
       </nav>
-      <div class="estate-note"><i id="side-light"></i><span><b>Receive only</b><small id="side-status">Starting monitor</small></span></div>
-    </aside>
+    </header>
 
     <main>
-      <header>
-        <div><p class="eyebrow">TENUTA BAIAMONTE · ENERGY OPERATIONS</p><h1 id="page-title">Overview</h1></div>
-        <div class="header-tools"><span id="last-check">Waiting for first check</span><button id="refresh"><svg><use href="#i-refresh"/></svg>Refresh</button></div>
-      </header>
+      <h1 id="page-title" tabindex="-1">Overview</h1>
+      <p class="telemetry-notice" id="telemetry-notice" role="status" hidden></p>
 
       <section class="page active" id="overview">
-        <div class="hero">
-          <div class="hero-copy"><span id="bank-nameplate">3 × FELICITY LPBA48100 · 15.36 KWH</span><h2>The complete battery bank, made visible.</h2><p>Read-only monitoring of every pack, current sharing, cell balance, operating limits, and communication confidence.</p><div class="hero-state"><i id="hero-light"></i><b id="hero-status">Checking the battery adapter…</b></div></div>
-          <div class="hero-emblem"><img src="brand-icon.png" alt="Baiamonte crest"><span><svg><use href="#i-battery"/></svg></span></div>
+        <div class="overview-intro">
+          <p id="bank-nameplate">Felicity battery bank</p>
+          <button class="text-button" type="button" data-go="trends">View battery trends <span aria-hidden="true">→</span></button>
         </div>
 
-        <div class="safety-banner"><svg><use href="#i-shield"/></svg><div><b>Read-only battery telemetry</b><span>RS485 sends only Modbus read requests; no write, control, firmware, or configuration command is implemented.</span></div></div>
-
-        <div class="summary-strip">
-          <div><small>ADAPTER</small><b id="adapter-summary">Checking</b></div>
-          <div><small>BUS</small><b id="bus-summary">Waiting</b></div>
-          <div><small>LINK RATE</small><b id="bitrate-summary">Checking</b></div>
-          <div><small>MESSAGES RECEIVED</small><b id="frames-summary">0</b></div>
-        </div>
-
-        <article class="link-verification" id="link-verification" aria-label="Three-battery communication verification">
-          <div class="link-copy">
-            <small>THREE-BATTERY LINK</small>
-            <h3 id="link-title">Verifying B1 ↔ B2 ↔ B3</h3>
-            <p id="link-summary">Collecting a reply from every configured battery address.</p>
-          </div>
-          <div class="pack-link-nodes" id="pack-link-nodes" aria-label="Battery link nodes">
-            <span>B1</span><i></i><span>B2</span><i></i><span>B3</span>
-          </div>
-          <div class="can-proof">
-            <small>DIRECT CAN PROOF</small>
-            <b id="can-proof-state">NOT INSTRUMENTED</b>
-            <span id="can-proof-summary">A separate listen-only CAN tap is required to verify LINK pins 7/8.</span>
-          </div>
-        </article>
-
-        <div class="overview-grid">
-          <article class="panel health-panel"><div class="panel-head"><div><p>LIVE DIAGNOSIS</p><h3>Connection health</h3></div><span class="status-badge" id="health-badge">Starting</span></div><div class="health-orbit"><span id="health-orbit"><svg><use href="#i-pulse"/></svg></span><div><h2 id="health-title">Checking hardware</h2><p id="diagnosis">The monitor is starting.</p></div></div><button class="text-button" data-go="diagnostics">Open troubleshooting →</button></article>
-          <div class="status-column">
-            <article class="metric-card gold"><span><svg><use href="#i-battery"/></svg></span><div><small>BANK STATE OF CHARGE</small><h3 id="soc">—</h3><p id="battery-state">Waiting for all batteries</p></div></article>
-            <article class="metric-card flow-card idle" id="flow-card"><span><svg><use href="#i-pulse"/></svg></span><div><small>BATTERY POWER FLOW</small><h3><i id="flow-arrow">→</i> <span id="power">—</span></h3><p><b id="flow-state">WAITING</b> · <span id="voltage">—</span> · <span id="current">—</span></p></div></article>
+        <div class="overview-kpis">
+            <article class="metric-card gold"><span><svg><use href="#i-battery"/></svg></span><div><small>BANK STATE OF CHARGE</small><h3 id="soc">—</h3><meter id="soc-level" min="0" max="100" aria-label="Bank state of charge" hidden></meter><p id="battery-state">Waiting for battery telemetry</p></div></article>
+            <article class="metric-card flow-card idle" id="flow-card"><span><svg><use href="#i-pulse"/></svg></span><div><small>BATTERY POWER FLOW</small><h3><i id="flow-arrow" aria-hidden="true">→</i> <span id="power">—</span></h3><p><b id="flow-state">WAITING</b> <span id="flow-direction-detail"></span></p><p><span id="voltage">—</span> · <span id="current">—</span></p></div></article>
             <article class="metric-card green"><span><svg><use href="#i-shield"/></svg></span><div><small>BANK HEALTH</small><h3 id="safety">Unknown</h3><p id="safety-detail">Waiting for all batteries</p></div></article>
-            <article class="device-lights-card" aria-label="CANable indicator light software mirror">
-              <div class="device-lights-copy"><small id="device-model">USB COMMUNICATION ADAPTER</small><h3>Device lights</h3><p id="device-lights-status">Checking adapter indicators</p></div>
-              <div class="canable-face" id="canable-face">
-                <span class="usb-cap" aria-hidden="true"></span>
-                <div class="led-row"><i class="device-led pwr" id="led-pwr" aria-hidden="true"></i><b id="led-pwr-label">PWR</b><em id="led-pwr-state">Off</em></div>
-                <div class="led-row"><i class="device-led state" id="led-state" aria-hidden="true"></i><b id="led-state-label">RXD</b><em id="led-state-state">Idle</em></div>
-                <div class="led-row"><i class="device-led work" id="led-work" aria-hidden="true"></i><b id="led-work-label">TXD</b><em id="led-work-state">Waiting</em></div>
-                <span class="terminal-block" aria-hidden="true"><i></i><i></i><i></i></span>
-              </div>
-              <span class="mirror-note">Software mirror · inferred from adapter and bus traffic</span>
-            </article>
-          </div>
         </div>
         <div class="runtime-grid" aria-label="Live battery runtime estimates">
           <article class="runtime-card discharge-runtime"><div><small>TIME UNTIL EMPTY</small><h3 id="time-to-empty">Calculating…</h3><p id="time-to-empty-detail">Waiting for a current discharge load.</p></div><span>↓</span></article>
           <article class="runtime-card charge-runtime"><div><small>TIME UNTIL FULL</small><h3 id="time-to-full">Calculating…</h3><p id="time-to-full-detail">Waiting for current charging input.</p></div><span>↑</span></article>
         </div>
         <div class="monitoring-grid" aria-label="Battery monitoring confidence">
-          <article class="panel confidence-panel"><div class="panel-head"><div><p>BANK CONFIDENCE</p><h3>Are all three packs behaving normally?</h3></div><span class="status-badge" id="confidence-badge">Checking</span></div><div class="confidence-grid" id="confidence-grid"><div class="empty">Collecting pack comparisons.</div></div></article>
-          <article class="panel alert-panel"><div class="panel-head"><div><p>ACTIVE EXCEPTIONS</p><h3>What needs attention</h3></div><span id="attention-count">0 alerts</span></div><div class="alert-list" id="alert-list"><div class="empty">Assessing the battery bank.</div></div></article>
+          <article class="panel confidence-panel"><div class="panel-head"><h3>Pack agreement</h3><span class="status-badge" id="confidence-badge">Checking</span></div><div class="confidence-grid" id="confidence-grid"><div class="empty">Collecting pack comparisons.</div></div></article>
+          <article class="panel alert-panel"><div class="panel-head"><h3>Battery alerts</h3><span id="attention-count">Checking</span></div><div class="alert-list" id="alert-list"><div class="empty">Assessing the battery bank.</div></div></article>
         </div>
+        <div class="pack-overview-heading"><h2>Battery packs</h2><button class="text-button" type="button" data-go="battery">View pack details <span aria-hidden="true">→</span></button></div>
         <div class="pack-overview-grid" id="pack-overview-grid"></div>
+        <h2 class="overview-section-title">Connection and adapter</h2>
+        <article class="link-verification" id="link-verification" aria-label="Battery communication verification">
+          <div class="link-copy">
+            <small>BATTERY LINK</small>
+            <h3 id="link-title">Checking pack replies</h3>
+            <p id="link-summary">Collecting a reply from every configured battery address.</p>
+          </div>
+          <div class="pack-link-nodes" id="pack-link-nodes" aria-label="Battery link nodes"></div>
+          <div class="can-proof">
+            <small>DIRECT CAN CAPTURE</small>
+            <b id="can-proof-state">NOT INSTRUMENTED</b>
+            <span id="can-proof-summary">A separate listen-only CAN tap is required to verify LINK pins 7/8.</span>
+          </div>
+        </article>
+        <div class="summary-strip adapter-summary">
+          <div><small>ADAPTER</small><b id="adapter-summary">Checking</b></div>
+          <div><small>BUS</small><b id="bus-summary">Waiting</b></div>
+          <div><small>LINK RATE</small><b id="bitrate-summary">Checking</b></div>
+          <div><small>MESSAGES RECEIVED</small><b id="frames-summary">—</b></div>
+        </div>
+        <div class="overview-grid">
+          <article class="panel health-panel"><div class="panel-head"><h3>Connection health</h3><span class="status-badge" id="health-badge">Starting</span></div><div class="health-orbit"><span id="health-orbit"><svg><use href="#i-pulse"/></svg></span><div><h2 id="health-title">Checking hardware</h2><p id="diagnosis">The monitor is starting.</p></div></div><button class="text-button" data-go="diagnostics">Open troubleshooting →</button></article>
+          <article class="device-lights-card" aria-label="Adapter indicator light software mirror">
+            <div class="device-lights-copy"><small id="device-model">USB COMMUNICATION ADAPTER</small><h3>Device lights</h3><p id="device-lights-status">Checking adapter indicators</p><p class="mirror-note">Inferred from adapter and bus activity.</p></div>
+            <div class="canable-face" id="canable-face">
+              <span class="usb-cap" aria-hidden="true"></span>
+              <div class="led-row"><i class="device-led pwr" id="led-pwr" aria-hidden="true"></i><b id="led-pwr-label">PWR</b><em id="led-pwr-state">Off</em></div>
+              <div class="led-row"><i class="device-led state" id="led-state" aria-hidden="true"></i><b id="led-state-label">RXD</b><em id="led-state-state">Idle</em></div>
+              <div class="led-row"><i class="device-led work" id="led-work" aria-hidden="true"></i><b id="led-work-label">TXD</b><em id="led-work-state">Waiting</em></div>
+              <span class="terminal-block" aria-hidden="true"><i></i><i></i><i></i></span>
+            </div>
+          </article>
+        </div>
       </section>
 
       <section class="page" id="traffic">
@@ -124,7 +123,7 @@
       </section>
 
       <section class="page" id="trends">
-        <div class="section-head"><div><p>RECORDED BATTERY HISTORY</p><h2>Charging and cell trends</h2><span>Touch or move across a chart to inspect values. <b class="chart-timezone" id="chart-timezone">Home Assistant local time</b></span></div><div class="chart-controls"><div class="range-switch" role="group" aria-label="Chart time range"><button class="active" data-chart-range="day" aria-pressed="true">Day</button><button data-chart-range="week" aria-pressed="false">Week</button><button data-chart-range="month" aria-pressed="false">Month</button></div><button class="chart-refresh" id="chart-refresh"><svg><use href="#i-refresh"/></svg>Refresh charts</button></div></div>
+        <div class="section-head"><div><h2>Charging and cell trends</h2><span>Touch or move across a chart to inspect values. <b class="chart-timezone" id="chart-timezone">Home Assistant local time</b></span></div><div class="chart-controls"><div class="range-switch" role="group" aria-label="Chart time range"><button class="active" data-chart-range="day" aria-pressed="true">Day</button><button data-chart-range="week" aria-pressed="false">Week</button><button data-chart-range="month" aria-pressed="false">Month</button></div><button class="chart-refresh" id="chart-refresh" aria-label="Refresh charts"><svg><use href="#i-refresh"/></svg>Refresh charts</button></div></div>
         <article class="panel chart-panel chart-feature">
           <div class="panel-head"><div><p class="chart-range-label">LAST 24 HOURS</p><h3>Charging curve</h3><span>Bank and pack state of charge with actual power entering the batteries.</span></div><span class="chart-status" id="charging-status">Open to load</span></div>
           <div class="chart-host" id="charging-chart"><div class="chart-empty">History will appear here.</div></div>
