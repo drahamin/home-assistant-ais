@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="overview-map.css?v=2721">
   <link rel="stylesheet" href="traffic-cards.css?v=232">
   <link rel="stylesheet" href="theme.css?v=260">
+  <link rel="stylesheet" href="top-nav.css?v=2737">
   <style>.marine-recovery{display:flex;align-items:center;gap:12px;margin-top:12px}.marine-recovery button{border:1px solid #d4af37;border-radius:9px;background:#d4af37;color:#15110b;padding:9px 12px;font-size:10px;font-weight:900;cursor:pointer}.marine-recovery button:disabled{opacity:.42;cursor:not-allowed}.marine-recovery span{color:#bdb2a5;font-size:9px;line-height:1.4}</style>
 </head>
 <body>
@@ -32,22 +33,24 @@
   </defs></svg>
 
   <div class="shell">
-    <aside>
-      <div class="brand"><img src="brand-icon.png" alt=""><span><strong>Baiamonte AIS</strong><small>Estate maritime watch</small></span></div>
-      <nav>
-        <button class="nav active" data-page="overview"><svg><use href="#i-grid"/></svg>Overview</button>
+    <div class="dashboard-top">
+      <header class="masthead">
+        <div class="brand"><img src="brand-icon.png" alt=""><span><small>Tenuta Baiamonte</small><strong>Baiamonte AIS</strong></span></div>
+        <div class="header-tools">
+          <div class="estate-note"><i id="side-light"></i><span><b>Reciprocal AIS</b><small id="side-status">Connecting to AISHub</small><small id="last-check">Waiting for first check</small></span></div>
+          <button id="refresh" type="button" aria-label="Refresh dashboard" title="Refresh dashboard"><svg aria-hidden="true"><use href="#i-refresh"/></svg></button>
+        </div>
+      </header>
+      <nav aria-label="AIS dashboard">
+        <button class="nav active" data-page="overview" aria-current="page"><svg><use href="#i-grid"/></svg>Overview</button>
         <button class="nav" data-page="fleet"><svg><use href="#i-ship"/></svg>Live traffic <em id="nav-count">0</em></button>
         <button class="nav" data-page="radio"><svg><use href="#i-radar"/></svg>Marine radio</button>
         <button class="nav" data-page="area"><svg><use href="#i-zone"/></svg>Watch area</button>
       </nav>
-      <div class="estate-note"><i id="side-light"></i><span><b>Reciprocal AIS</b><small id="side-status">Connecting to AISHub</small></span></div>
-    </aside>
+    </div>
 
     <main>
-      <header>
-        <div><p class="eyebrow">TENUTA BAIAMONTE · MARITIME OPERATIONS</p><h1 id="page-title">Overview</h1></div>
-        <div class="header-tools"><span id="last-check">Waiting for first check</span><button id="refresh"><svg><use href="#i-refresh"/></svg>Refresh</button></div>
-      </header>
+      <div class="page-heading"><h1 id="page-title">Overview</h1></div>
 
       <section class="page active" id="overview">
         <div class="hero">
@@ -124,6 +127,6 @@
   </div>
   <script src="maritime-flags.js?v=240"></script>
   <link rel="stylesheet" href="overview-fix.css?v=2724">
-  <script src="app.js?v=2735"></script>
+  <script src="app.js?v=2737"></script>
 </body>
 </html>

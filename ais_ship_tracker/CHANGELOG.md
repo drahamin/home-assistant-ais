@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.7.37
+
+- Moves dashboard navigation into a responsive top bar matching Baiamonte ADS-B, while keeping receiver status, refresh, and the standalone TV view.
+
 ## 2.7.36
 
 - Keep polling the private AIS feed after a truncated response and request gzip to reduce transfer time on the remote connection.
