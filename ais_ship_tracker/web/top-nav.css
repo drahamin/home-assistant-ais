@@ -101,3 +101,34 @@
 @media (max-width: 640px) {
   .dashboard-top nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Compact app chrome, aligned with Vineyard Operations. */
+.dashboard-top .masthead {
+  background: #303030;
+  min-height: 56px;
+  padding-block: 5px;
+}
+.dashboard-top .brand { gap: 10px; }
+.dashboard-top .brand img { width: 36px; height: 36px; border-radius: 8px; box-shadow: none; }
+.dashboard-top .brand strong { font-size: clamp(15px, 2vw, 20px); }
+.dashboard-top .brand small { font-size: 9px; letter-spacing: .22em; }
+.dashboard-top nav { background: #171614; }
+.dashboard-top .nav { border-radius: 0; }
+.dashboard-top .nav.active { background: transparent; }
+.dashboard-top #refresh { box-shadow: none; }
+.page-heading { padding: 13px 0 9px; }
+.overview-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--white);
+}
+.overview-status .hero-state { margin: 0; }
+.overview-status .hero-state i { flex: none; }
+.overview-status > span { color: var(--muted); font-size: 11px; font-weight: 700; }
+#overview .summary-strip { margin: 9px 0 12px; }
