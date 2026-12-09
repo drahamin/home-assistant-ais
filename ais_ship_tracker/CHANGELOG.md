@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.7.38
+
+- Fix dashboard tab switching and restore live target rendering. Match the Vineyard Operations header and replace the large overview banner with a compact receiver status row.
+
 ## 2.7.37
 
 - Moves dashboard navigation into a responsive top bar matching Baiamonte ADS-B, while keeping receiver status, refresh, and the standalone TV view.
