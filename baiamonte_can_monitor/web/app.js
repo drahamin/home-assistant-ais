@@ -4,8 +4,12 @@ const titles = {overview:'Overview',battery:'Battery data',trends:'Battery trend
 const $ = id => document.getElementById(id);
 let latest = null;
 let refreshTimer = null;
+let refreshInFlight = null;
+let activePage = 'overview';
 let trendsLoadedAt = 0;
 let selectedChartRange = 'day';
+let chartRequest = null;
+let telemetryIssue = '';
 const renderedHtml = new Map();
 
 function replaceHtml(id, html){
@@ -14,19 +18,39 @@ function replaceHtml(id, html){
   renderedHtml.set(id,html);
 }
 
-function showPage(id){
+function showPage(id, {focusHeading = false} = {}){
+  if(!Object.hasOwn(titles, id))return;
+  activePage = id;
   pages.forEach(page=>page.classList.toggle('active',page.id===id));
-  navButtons.forEach(button=>button.classList.toggle('active',button.dataset.page===id));
-  $('page-title').textContent=titles[id]||'CAN Monitor';
-  navButtons.find(button=>button.dataset.page===id)?.scrollIntoView({behavior:'smooth',block:'nearest',inline:'center'});
-  window.scrollTo({top:0,behavior:'smooth'});
+  navButtons.forEach(button=>{
+    const current = button.dataset.page === id;
+    button.classList.toggle('active',current);
+    if(current)button.setAttribute('aria-current','page');
+    else button.removeAttribute('aria-current');
+  });
+  $('page-title').textContent=titles[id];
+  navButtons.find(button=>button.dataset.page===id)?.scrollIntoView({block:'nearest',inline:'nearest'});
+  window.scrollTo({top:0});
+  if(focusHeading)$('page-title').focus({preventScroll:true});
+  if(latest)renderPage(latest);
   if(id==='trends'&&Date.now()-trendsLoadedAt>300000)refreshTrends();
+  if(id!=='trends' && chartRequest){
+    chartRequest.abort();
+    chartRequest = null;
+    trendsLoadedAt = 0;
+  }
 }
 navButtons.forEach(button=>button.addEventListener('click',()=>showPage(button.dataset.page)));
-document.querySelectorAll('[data-go]').forEach(button=>button.addEventListener('click',()=>showPage(button.dataset.go)));
+document.querySelectorAll('[data-go]').forEach(button=>button.addEventListener('click',()=>showPage(button.dataset.go,{focusHeading:true})));
 
 const chartColors=['#d4af37','#6f8252','#c48622','#7d68a7','#4f8f9d','#c2645a','#5974a8','#9a704e','#799958','#b65e88','#3c8c78','#8f6db2','#aa7d28','#547b9e','#bb6551','#657247'];
 const chartRangeLabels={day:'LAST 24 HOURS',week:'LAST 7 DAYS',month:'LAST 30 DAYS'};
+const chartGeometry = host => {
+  const width = Math.max(260, host.clientWidth);
+  const left = 52;
+  const right = width - 56;
+  return {width,left,right,plotWidth:right-left};
+};
 function formatChartValue(value,unit){
   const digits=unit==='V'?3:unit==='kWh'?2:unit==='%'?0:0;
   return `${Number(value).toFixed(digits)} ${unit}`;
@@ -45,41 +69,88 @@ function lineChart(hostId,payload){
   if(!series.length){host.innerHTML='<div class="chart-empty">No recorder history is available yet. Live values are still updating.</div>';return;}
   const points=series.flatMap(item=>item.points), minX=Math.min(...points.map(p=>p[0])), maxX=Math.max(...points.map(p=>p[0]));
   const units=[...new Set(series.map(item=>item.unit))],scales={};
-  units.forEach(unit=>{const values=series.filter(item=>item.unit===unit).flatMap(item=>item.points.map(p=>p[1]));let min=Math.min(...values),max=Math.max(...values);if(unit==='%'){min=0;max=100}else if(unit==='V'){const pad=Math.max(.006,(max-min)*.18);min=Math.floor((min-pad)*1000)/1000;max=Math.ceil((max+pad)*1000)/1000}else{min=Math.min(0,min);max=Math.max(1,max*1.08)}scales[unit]={min,max};});
-  const x=value=>70+(value-minX)/Math.max(1,maxX-minX)*870;
+  units.forEach(unit=>{const values=series.filter(item=>item.unit===unit).flatMap(item=>item.points.map(p=>p[1]));let min=Math.min(...values),max=Math.max(...values);if(unit==='%'&&payload.chart==='charging'){min=0;max=100}else if(unit==='V'){const pad=Math.max(.006,(max-min)*.18);min=Math.floor((min-pad)*1000)/1000;max=Math.ceil((max+pad)*1000)/1000}else{min=Math.min(0,min);max=Math.max(1,max*1.08)}scales[unit]={min,max};});
+  const {width,left,right,plotWidth}=chartGeometry(host);
+  const x=value=>left+(value-minX)/Math.max(1,maxX-minX)*plotWidth;
   const y=(value,unit)=>24+(scales[unit].max-value)/Math.max(.0001,scales[unit].max-scales[unit].min)*236;
   const paths=series.map((item,index)=>`<path class="chart-line" stroke="${chartColors[index%chartColors.length]}" d="${item.points.map((point,i)=>`${i?'L':'M'}${x(point[0]).toFixed(1)},${y(point[1],item.unit).toFixed(1)}`).join(' ')}"/>`).join('');
-  const primary=units[0],secondary=units[1],grid=[0,.25,.5,.75,1].map(step=>{const yy=24+step*236,value=scales[primary].max-step*(scales[primary].max-scales[primary].min),right=secondary?scales[secondary].max-step*(scales[secondary].max-scales[secondary].min):null;return `<line x1="70" y1="${yy}" x2="940" y2="${yy}"/><text x="62" y="${yy+4}" text-anchor="end">${formatChartValue(value,primary)}</text>${secondary?`<text x="948" y="${yy+4}">${formatChartValue(right,secondary)}</text>`:''}`}).join('');
-  const times=[0,.25,.5,.75,1].map(step=>{const xx=70+step*870,stamp=minX+step*(maxX-minX);return `<text x="${xx}" y="286" text-anchor="middle">${chartDate(stamp,payload.time_zone,payload.range)}</text>`}).join('');
+  const primary=units[0],secondary=units[1],grid=[0,.25,.5,.75,1].map(step=>{const yy=24+step*236,value=scales[primary].max-step*(scales[primary].max-scales[primary].min),rightValue=secondary?scales[secondary].max-step*(scales[secondary].max-scales[secondary].min):null;return `<line x1="${left}" y1="${yy}" x2="${right}" y2="${yy}"/><text x="${left-5}" y="${yy+4}" text-anchor="end">${formatChartValue(value,primary)}</text>${secondary?`<text x="${right+5}" y="${yy+4}">${formatChartValue(rightValue,secondary)}</text>`:''}`}).join('');
+  const ticks=minX===maxX?[0]:width<420?[0,.5,1]:[0,.25,.5,.75,1];
+  const times=ticks.map(step=>{const xx=left+step*plotWidth,stamp=minX+step*(maxX-minX);return `<text x="${xx}" y="286" text-anchor="middle">${chartDate(stamp,payload.time_zone,payload.range)}</text>`}).join('');
   const legend=series.map((item,index)=>`<span><i style="--series:${chartColors[index%chartColors.length]}"></i>${item.name}</span>`).join('');
-  host.innerHTML=`<div class="chart-legend">${legend}</div><div class="chart-canvas"><svg viewBox="0 0 1000 300" preserveAspectRatio="none" role="img" aria-label="${payload.chart} history"><g class="chart-grid-lines">${grid}${times}</g>${paths}<line class="chart-cursor" x1="0" x2="0" y1="24" y2="260" visibility="hidden"/></svg><div class="chart-tooltip"></div></div>`;
-  attachChartPointer(host,series,minX,maxX,x,payload);
+  host.innerHTML=`<div class="chart-legend">${legend}</div><div class="chart-canvas"><svg viewBox="0 0 ${width} 300" preserveAspectRatio="none" role="img" aria-label="${payload.chart} history"><g class="chart-grid-lines">${grid}${times}</g>${paths}<line class="chart-cursor" x1="0" x2="0" y1="24" y2="260" visibility="hidden"/></svg><div class="chart-tooltip"></div></div>`;
+  attachChartPointer(host,series,minX,maxX,x,payload,{width,left,plotWidth});
 }
 function barChart(hostId,payload){
   const host=$(hostId),series=payload.series.filter(item=>item.points.length);
   if(!series.length){host.innerHTML='<div class="chart-empty">Daily energy totals will appear after recorder history accumulates.</div>';return;}
-  const timestamps=[...new Set(series.flatMap(item=>item.points.map(p=>p[0])))].sort(),max=Math.max(1,...series.flatMap(item=>item.points.map(p=>p[1]))),groupWidth=870/Math.max(1,timestamps.length),barWidth=Math.min(26,groupWidth/(series.length+1));
-  const bars=series.map((item,si)=>item.points.map(point=>{const di=timestamps.indexOf(point[0]),x=70+di*groupWidth+groupWidth/2+(si-(series.length-1)/2)*barWidth,y=260-point[1]/max*220;return `<rect x="${x-barWidth*.42}" y="${y}" width="${barWidth*.84}" height="${260-y}" rx="4" fill="${chartColors[si]}"/>`}).join('')).join('');
-  const labels=timestamps.map((stamp,index)=>`<text x="${70+index*groupWidth+groupWidth/2}" y="286" text-anchor="middle">${chartDate(stamp,payload.time_zone,'week')}</text>`).join('');
-  const grid=[0,.25,.5,.75,1].map(step=>{const y=260-step*220;return `<line x1="70" y1="${y}" x2="940" y2="${y}"/><text x="62" y="${y+4}" text-anchor="end">${(step*max).toFixed(1)}</text>`}).join('');
-  host.innerHTML=`<div class="chart-legend">${series.map((item,index)=>`<span><i style="--series:${chartColors[index]}"></i>${item.name}</span>`).join('')}</div><div class="chart-canvas"><svg viewBox="0 0 1000 300" preserveAspectRatio="none" role="img" aria-label="Daily charged and discharged energy"><g class="chart-grid-lines">${grid}${labels}</g>${bars}</svg></div>`;
+  const {width,left,right,plotWidth}=chartGeometry(host);
+  const timestamps=[...new Set(series.flatMap(item=>item.points.map(p=>p[0])))].sort((a,b)=>a-b),max=Math.max(1,...series.flatMap(item=>item.points.map(p=>p[1]))),groupWidth=plotWidth/timestamps.length,barWidth=Math.min(26,groupWidth/(series.length+1));
+  const bars=series.map((item,si)=>item.points.map(point=>{const di=timestamps.indexOf(point[0]),x=left+di*groupWidth+groupWidth/2+(si-(series.length-1)/2)*barWidth,y=260-point[1]/max*220;return `<rect x="${x-barWidth*.42}" y="${y}" width="${barWidth*.84}" height="${260-y}" rx="4" fill="${chartColors[si]}"><title>${chartDate(point[0],payload.time_zone,'week')} · ${item.name} · ${formatChartValue(point[1],item.unit)}</title></rect>`}).join('')).join('');
+  const labelStep=Math.ceil(timestamps.length/(width<420?3:5));
+  const labels=timestamps.map((stamp,index)=>index%labelStep===0?`<text x="${left+index*groupWidth+groupWidth/2}" y="286" text-anchor="middle">${chartDate(stamp,payload.time_zone,'week')}</text>`:'').join('');
+  const grid=[0,.25,.5,.75,1].map(step=>{const y=260-step*220;return `<line x1="${left}" y1="${y}" x2="${right}" y2="${y}"/><text x="${left-5}" y="${y+4}" text-anchor="end">${(step*max).toFixed(1)} kWh</text>`}).join('');
+  host.innerHTML=`<div class="chart-legend">${series.map((item,index)=>`<span><i style="--series:${chartColors[index]}"></i>${item.name}</span>`).join('')}</div><div class="chart-canvas"><svg viewBox="0 0 ${width} 300" preserveAspectRatio="none" role="img" aria-label="Daily charged and discharged energy"><g class="chart-grid-lines">${grid}${labels}</g>${bars}</svg></div>`;
 }
-function attachChartPointer(host,series,minX,maxX,xScale,payload){
+function attachChartPointer(host,series,minX,maxX,xScale,payload,geometry){
   const canvas=host.querySelector('.chart-canvas'),svg=host.querySelector('svg'),cursor=host.querySelector('.chart-cursor'),tooltip=host.querySelector('.chart-tooltip');
-  const inspect=event=>{const rect=svg.getBoundingClientRect(),ratio=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width)),stamp=minX+ratio*(maxX-minX),values=series.map(item=>{const point=item.points.reduce((best,p)=>Math.abs(p[0]-stamp)<Math.abs(best[0]-stamp)?p:best,item.points[0]);return {...item,point};}),nearest=values[0].point[0],xx=xScale(nearest);cursor.setAttribute('x1',xx);cursor.setAttribute('x2',xx);cursor.setAttribute('visibility','visible');tooltip.innerHTML=`<b>${chartDate(nearest,payload.time_zone,payload.range,true)}</b>${values.map((item,index)=>`<span><i style="--series:${chartColors[index%chartColors.length]}"></i>${item.name}: <strong>${formatChartValue(item.point[1],item.unit)}</strong></span>`).join('')}`;tooltip.classList.add('visible');tooltip.style.left=`${Math.min(68,Math.max(2,ratio*100))}%`;};
+  const inspect=event=>{const rect=svg.getBoundingClientRect(),pointer=(event.clientX-rect.left)*geometry.width/rect.width,ratio=Math.max(0,Math.min(1,(pointer-geometry.left)/geometry.plotWidth)),stamp=minX+ratio*(maxX-minX),values=series.map(item=>{const point=item.points.reduce((best,p)=>Math.abs(p[0]-stamp)<Math.abs(best[0]-stamp)?p:best,item.points[0]);return {...item,point};}),nearest=values[0].point[0],xx=xScale(nearest);cursor.setAttribute('x1',xx);cursor.setAttribute('x2',xx);cursor.setAttribute('visibility','visible');tooltip.innerHTML=`<b>${chartDate(nearest,payload.time_zone,payload.range,true)}</b>${values.map((item,index)=>`<span><i style="--series:${chartColors[index%chartColors.length]}"></i>${item.name}: <strong>${formatChartValue(item.point[1],item.unit)}</strong></span>`).join('')}`;tooltip.classList.add('visible');tooltip.style.left=`${Math.max(0,Math.min(rect.width-tooltip.offsetWidth,xx*rect.width/geometry.width))}px`;};
   canvas.addEventListener('pointermove',inspect);canvas.addEventListener('pointerdown',inspect);canvas.addEventListener('pointerleave',()=>{cursor.setAttribute('visibility','hidden');tooltip.classList.remove('visible')});
 }
-async function loadChart(name,renderer=lineChart){
-  const status=$(`${name}-status`),hostId=`${name}-chart`;status.textContent='Loading…';
-  try{const response=await fetch(`api/history?chart=${name}&range=${selectedChartRange}`,{cache:'no-store'}),data=await response.json();if(!response.ok)throw new Error(data.error||`HTTP ${response.status}`);renderer(hostId,data);const count=data.series.reduce((sum,item)=>sum+item.points.length,0);status.textContent=count?`${data.cached?'Cached · ':''}${count.toLocaleString()} points`:'No history';return data;}
-  catch(error){status.textContent='History unavailable';$(hostId).innerHTML=`<div class="chart-empty">${error.message}</div>`;return null;}
+const historyCharts=['charging','pack_power','health','multi_day','battery1_cells','battery2_cells','battery3_cells'];
+async function loadChart(name,range,signal){
+  const status=$(`${name}-status`);
+  const hostId=`${name}-chart`;
+  try{
+    const response=await fetch(`api/history?chart=${name}&range=${range}`,{signal,cache:'no-store'});
+    if(!response.ok)throw new Error(`HTTP ${response.status}`);
+    const data=await response.json();
+    if(signal.aborted)return false;
+    const renderer=name==='multi_day'?barChart:lineChart;
+    renderer(hostId,data);
+    const count=data.series.reduce((sum,item)=>sum+item.points.length,0);
+    status.textContent=count?`${data.cached?'Cached · ':''}${count.toLocaleString()} points`:'No history';
+    if(data.time_zone)$('chart-timezone').textContent=`Times shown in ${data.time_zone}`;
+    return true;
+  }catch{
+    if(!signal.aborted){
+      status.textContent='History unavailable';
+      $(hostId).textContent='';
+      const note=document.createElement('div');
+      note.className='chart-empty';
+      note.textContent='Home Assistant history is unavailable. Try refreshing the charts.';
+      $(hostId).append(note);
+    }
+    return false;
+  }finally{
+    if(!signal.aborted)$(hostId).removeAttribute('aria-busy');
+  }
 }
 async function refreshTrends(){
-  trendsLoadedAt=Date.now();$('chart-refresh').disabled=true;
-  document.querySelectorAll('.chart-range-label').forEach(label=>{label.textContent=`${label.dataset.prefix||''}${chartRangeLabels[selectedChartRange]}`;});
-  const results=await Promise.all([loadChart('charging'),loadChart('pack_power'),loadChart('health'),loadChart('battery1_cells'),loadChart('battery2_cells'),loadChart('battery3_cells'),loadChart('multi_day',barChart)]);
-  const payload=results.find(Boolean);
-  $('chart-timezone').textContent=payload?.time_zone?`Times shown in ${payload.time_zone}`:'Home Assistant local time';
+  chartRequest?.abort();
+  const request=new AbortController();
+  chartRequest=request;
+  const range=selectedChartRange;
+  $('chart-refresh').disabled=true;
+  document.querySelectorAll('.chart-range-label').forEach(label=>{
+    label.textContent=`${label.dataset.prefix||''}${chartRangeLabels[range]}`;
+  });
+  for(const name of historyCharts){
+    $(`${name}-status`).textContent='Loading…';
+    const host=$(`${name}-chart`);
+    host.setAttribute('aria-busy','true');
+    host.innerHTML='<div class="chart-empty">Loading recorder history…</div>';
+  }
+  let complete=true;
+  for(let index=0; index<historyCharts.length; index+=2){
+    if(request.signal.aborted)return;
+    const batch=historyCharts.slice(index,index+2);
+    const results=await Promise.all(batch.map(name=>loadChart(name,range,request.signal)));
+    complete=complete&&results.every(Boolean);
+  }
+  if(chartRequest!==request)return;
+  trendsLoadedAt=complete?Date.now():0;
+  chartRequest=null;
   $('chart-refresh').disabled=false;
 }
 
@@ -90,6 +161,7 @@ function value(readings,key,fallback='—'){
 }
 function numeric(readings,key){
   const raw=readings[key]?.value;
+  if(raw===null||raw===undefined||raw==='')return null;
   const parsed=Number(raw);
   return Number.isFinite(parsed)?parsed:null;
 }
@@ -243,8 +315,17 @@ function renderBattery(readings){
   const installed=numeric(readings,'bank_configured_batteries')??addresses.length;
   const online=numeric(readings,'bank_online_batteries')??addresses.filter(address=>readings[`battery_${address}_online`]?.value==='on').length;
   const nominal=numeric(readings,'bank_nominal_energy')??installed*5.12;
-  const bankCards=[['Bank SOC','bank_soc',`${online} of ${installed} batteries online`],['Available energy','bank_remaining_energy',`of ${nominal.toFixed(2)} kWh installed`],['Time until empty','runtime_empty','At current net load'],['Time until full','runtime_full','At current net input'],['SOC difference','bank_soc_difference',`Across all ${installed} batteries`],['Largest cell spread','bank_maximum_cell_spread',`Across all ${installed} batteries`]];
-  replaceHtml('bank-summary',bankCards.map(([label,key,detail])=>`<article class="reading-card"><small>${label.toUpperCase()}</small><h3>${key==='runtime_empty'?liveRuntime(readings,'bank_','empty'):key==='runtime_full'?liveRuntime(readings,'bank_','full'):value(readings,key)}</h3><p>${detail}</p></article>`).join(''));
+  const runtimeReady=latest.bus_active&&(latest.transport!=='RS485'||online===installed)&&!telemetryIssue;
+  const runtimeDetail=runtimeReady?'At current net power':'Requires fresh readings from the bank';
+  const bankCards=[
+    ['Bank SOC',value(readings,'bank_soc'),`${online} of ${installed} batteries online`],
+    ['Available energy',value(readings,'bank_remaining_energy'),`of ${nominal.toFixed(2)} kWh installed`],
+    ['Time until empty',runtimeReady?liveRuntime(readings,'bank_','empty'):'Unavailable',runtimeDetail],
+    ['Time until full',runtimeReady?liveRuntime(readings,'bank_','full'):'Unavailable',runtimeDetail],
+    ['SOC difference',value(readings,'bank_soc_difference'),`Across ${online} online batteries`],
+    ['Largest cell spread',value(readings,'bank_maximum_cell_spread'),`Across ${online} online batteries`]
+  ];
+  replaceHtml('bank-summary',bankCards.map(([label,reading,detail])=>`<article class="reading-card"><small>${label.toUpperCase()}</small><h3>${reading}</h3><p>${detail}</p></article>`).join(''));
   const sections=addresses.map(address=>{
     const prefix=`battery_${address}_`, online=readings[`${prefix}online`]?.value==='on';
     const provisioning=readings[`${prefix}provisioning_status`]?.value||'offline', awaiting=provisioning==='awaiting_connection';
@@ -260,13 +341,16 @@ function renderBattery(readings){
     return `<article class="panel battery-pack ${awaiting?'standby-pack':''}"><div class="pack-title"><div class="pack-title-copy"><small class="pack-kicker">FELICITY LPBA48100-OL · ADDRESS ${address}</small><h3>Battery ${address}</h3><span>${awaiting?'Provisioned standby slot · auto-detect enabled':'51.2 V · 100 Ah · 5.12 kWh'}</span></div><span class="pack-status ${statusClass}">${statusLabel}</span></div><div class="pack-flow ${awaiting?'waiting':direction}">${directionLabel}</div><div class="pack-metrics">${metrics.map(([label,key])=>`<div class="pack-metric"><small>${label.toUpperCase()}</small><b>${awaiting?'Waiting for battery':key===null?directionLabel:key==='runtime_empty'?liveRuntime(readings,prefix,'empty'):key==='runtime_full'?liveRuntime(readings,prefix,'full'):key==='link_quality'?communication.quality===null?'Learning':`${communication.quality.toFixed(1)}%`:key==='last_reply'?age(communication.lastSeen):key==='battery_current'||key==='battery_power'?flowValue(readings,prefix,key):value(readings,prefix+key)}</b></div>`).join('')}</div><div class="panel-head cells-panel"><div><p>CELL BALANCE</p><h3>Battery ${address} cell voltages</h3></div><span>${awaiting?'Auto-loads after connection':value(readings,prefix+'cell_voltage_difference','No data')}</span></div><div class="cell-grid">${cells.length?cells.map(cell=>`<div class="cell ${balance==='attention'?'attention':''}"><small>CELL ${cell.number}</small><b>${cell.value} ${cell.unit||'V'}</b></div>`).join(''):`<div class="empty">${awaiting?'This standby slot will activate automatically after its first valid reply.':'Waiting for register 0x132A.'}</div>`}</div></article>`;
   }).join('');
   replaceHtml('battery-pack-sections',sections);
+}
 
+function renderPackOverview(readings,data){
+  const addresses=data.battery_addresses?.length?data.battery_addresses:[1,2,3];
   replaceHtml('pack-overview-grid',addresses.map(address=>{
     const prefix=`battery_${address}_`, online=readings[`${prefix}online`]?.value==='on', balance=readings[`${prefix}cell_balance`]?.value||'waiting';
     const awaiting=readings[`${prefix}provisioning_status`]?.value==='awaiting_connection';
     const direction=flowState(readings,prefix), directionLabel=awaiting?'AWAITING CONNECTION':direction==='charging'?'CHARGING ↓':direction==='discharging'?'DISCHARGING ↑':direction==='idle'?'IDLE':'WAITING';
     const statusLabel=awaiting?'READY FOR INSTALL':online?(balance==='attention'?'ATTENTION':'ONLINE'):'OFFLINE';
-    const communication=packCommunication(latest,address);
+    const communication=packCommunication(data,address);
     return `<article class="pack-overview ${awaiting?'standby-pack':''}"><div class="pack-overview-head"><div><small class="pack-kicker">BATTERY ${address} · ADDRESS ${address}</small><h3>${awaiting?'Prepared':value(readings,prefix+'battery_soc','Waiting')}</h3></div><span class="pack-status ${awaiting?'planned':online?(balance==='attention'?'attention':'online'):''}">${statusLabel}</span></div><div class="pack-flow ${awaiting?'waiting':direction}">${directionLabel}</div><div class="pack-overview-values"><div><small>VOLTAGE</small><b>${awaiting?'—':value(readings,prefix+'battery_voltage')}</b></div><div><small>CURRENT</small><b>${awaiting?'—':flowValue(readings,prefix,'battery_current')}</b></div><div><small>SHARE</small><b>${awaiting?'—':value(readings,prefix+'current_share')}</b></div><div><small>CELLS</small><b>${awaiting?'—':value(readings,prefix+'cell_voltage_difference')}</b></div><div><small>TEMP</small><b>${awaiting?'—':value(readings,prefix+'pack_temperature')}</b></div><div><small>LINK</small><b>${awaiting?'—':communication.quality===null?'Learning':`${communication.quality.toFixed(0)}%`}</b></div></div></article>`;
   }).join(''));
 }
@@ -335,13 +419,37 @@ function renderDeviceLights(data){
   $('led-work-state').textContent=traffic?(rs485?'Polling':'Receiving'):'Waiting';
   $('device-lights-status').textContent=!adapter?'Adapter not detected — indicator state unavailable':traffic?(rs485?'ACTIVE steady · RXD/TXD pulse with each battery poll':'PWR and STATE steady · WORK pulses with incoming frames'):(rs485?'ACTIVE on · waiting for battery replies':'PWR and STATE active · WORK waiting for CAN traffic');
 }
+function renderPage(data){
+  const readings=data.readings||{};
+  if(activePage==='overview'){
+    renderLinkVerification(readings,data);
+    renderConfidence(readings,data);
+    renderPackOverview(readings,data);
+    renderDeviceLights(data);
+  }else if(activePage==='battery'){
+    renderBattery(readings);
+  }else if(activePage==='traffic'){
+    renderTraffic(data);
+  }else if(activePage==='diagnostics'){
+    renderFrames(data.recent_frames||[]);
+  }else if(activePage==='recovery'){
+    renderRecovery(readings,data);
+  }
+}
+
+function showTelemetryIssue(message){
+  const notice=$('telemetry-notice');
+  if(telemetryIssue!==message)notice.textContent=message;
+  notice.hidden=!message;
+  telemetryIssue=message;
+}
+
 function render(data){
   latest=data;
   const readings=data.readings||{};
   const displayHealth=data.health==='healthy'&&readings.bank_health?.value==='attention'?'attention':data.health;
   const [title,badge,badgeClass]=healthCopy(displayHealth,data);
   const diagnosis=data.diagnosis;
-  $('hero-status').textContent=title;
   $('health-title').textContent=title;
   $('diagnostic-title').textContent=title;
   $('diagnosis').textContent=diagnosis;
@@ -349,8 +457,10 @@ function render(data){
   $('health-badge').textContent=badge;
   $('health-badge').className=`status-badge ${badgeClass}`;
   $('health-orbit').className=badgeClass;
-  ['hero-light','side-light'].forEach(id=>$(id).className=displayHealth==='healthy'?'online':data.health==='adapter_missing'?'error':'');
-  $('side-status').textContent=data.health==='healthy'?'Live battery replies arriving':badge;
+  const live=data.health==='healthy'||data.health==='attention';
+  $('side-light').className=displayHealth==='healthy'?'online':data.health==='adapter_missing'?'error':'';
+  $('side-status').textContent=displayHealth==='healthy'?'Live telemetry':badge;
+  showTelemetryIssue(live?'':diagnosis||'Battery telemetry is unavailable.');
   $('adapter-summary').textContent=data.adapter_connected?'Connected':'Not ready';
   $('bus-summary').textContent=data.bus_active?'Live':data.frames_received?'Stopped':'No frames';
   $('bitrate-summary').textContent=data.transport==='RS485'?`${Number(data.bitrate||0)} baud`:`${Number(data.bitrate||0)/1000} kbit/s`;
@@ -359,6 +469,10 @@ function render(data){
   const nominalEnergy=numeric(readings,'bank_nominal_energy')??(installedCount*5.12);
   $('bank-nameplate').textContent=`${installedCount} × FELICITY LPBA48100 · ${nominalEnergy.toFixed(2)} KWH`;
   $('soc').textContent=value(readings,'bank_soc',value(readings,'battery_soc'));
+  const soc=numeric(readings,'bank_soc')??numeric(readings,'battery_soc');
+  const socLevel=$('soc-level');
+  socLevel.hidden=!live||soc===null;
+  if(!socLevel.hidden)socLevel.value=soc;
   const onlineCount=numeric(readings,'bank_online_batteries')??0, activeCount=numeric(readings,'bank_configured_batteries')??3, provisionedCount=numeric(readings,'bank_provisioned_batteries')??activeCount;
   const standbyCount=Math.max(0,provisionedCount-activeCount);
   $('battery-state').textContent=`${onlineCount} of ${activeCount} active online${standbyCount?` · ${standbyCount} prepared slot`:''} · ${value(readings,'bank_remaining_energy','calculating')}`;
@@ -369,18 +483,21 @@ function render(data){
   $('flow-card').className=`metric-card flow-card ${flow}`;
   $('flow-arrow').textContent=flowCopy[0];
   $('flow-state').textContent=flowCopy[1];
-  $('power').textContent=flowPower===null?'—':`${Math.abs(flowPower).toFixed(1)} W ${flowCopy[2]}`;
+  $('power').textContent=flowPower===null?'—':`${Math.abs(flowPower).toFixed(1)} W`;
+  $('flow-direction-detail').textContent=flowCopy[2];
   $('voltage').textContent=value(readings,'bank_voltage',value(readings,'battery_voltage'));
   $('current').textContent=flowCurrent===null?'—':`${Math.abs(flowCurrent).toFixed(1)} A`;
-  $('time-to-empty').textContent=liveRuntime(readings,'bank_','empty');
-  $('time-to-full').textContent=liveRuntime(readings,'bank_','full');
+  const runtimeReady=live&&(data.transport!=='RS485'||onlineCount===activeCount);
+  $('time-to-empty').textContent=runtimeReady?liveRuntime(readings,'bank_','empty'):'Unavailable';
+  $('time-to-full').textContent=runtimeReady?liveRuntime(readings,'bank_','full'):'Unavailable';
   const dischargePower=numeric(readings,'bank_discharging_power'),chargePower=numeric(readings,'bank_charging_power');
-  $('time-to-empty-detail').textContent=dischargePower>5?`At the current ${dischargePower.toFixed(0)} W net load`:'Updates automatically when the bank is discharging';
-  $('time-to-full-detail').textContent=chargePower>5?`At the current ${chargePower.toFixed(0)} W net input · tapering may extend this`:'Updates automatically when charging begins';
+  const runtimeUnavailable=live?'Waiting for all configured batteries':'Waiting for live battery telemetry';
+  $('time-to-empty-detail').textContent=!runtimeReady?runtimeUnavailable:dischargePower>5?`Estimate at ${dischargePower.toFixed(0)} W net load`:'Shown while the bank is discharging';
+  $('time-to-full-detail').textContent=!runtimeReady?runtimeUnavailable:chargePower>5?`Estimate at ${chargePower.toFixed(0)} W net input · tapering can extend it`:'Shown while the bank is charging';
   const alarm=readings.alarm_active?.value==='on', protection=readings.protection_active?.value==='on';
   const bankAttention=readings.bank_health?.value==='attention';
-  $('safety').textContent=alarm||protection||bankAttention?'Attention':'Normal';
-  $('safety-detail').textContent=protection?value(readings,'protection_flags'):alarm?value(readings,'alarm_flags'):bankAttention?`${value(readings,'bank_soc_difference')} SOC difference · ${value(readings,'bank_maximum_cell_spread')} max cell spread`:`${onlineCount} active batteries balanced and online${standbyCount?' · Battery 3 ready to install':''}`;
+  $('safety').textContent=!live?'Unknown':alarm||protection||bankAttention?'Attention':'Normal';
+  $('safety-detail').textContent=!live?'Waiting for live battery telemetry':protection?value(readings,'protection_flags'):alarm?value(readings,'alarm_flags'):bankAttention?`${value(readings,'bank_soc_difference')} SOC difference · ${value(readings,'bank_maximum_cell_spread')} max cell spread`:`${onlineCount} active batteries balanced and online`;
   $('battery-badge').textContent=data.bus_active?`${onlineCount} / ${activeCount} ONLINE`:'Waiting';
   $('service-detail').textContent=data.service||'—';
   $('adapter-detail').textContent=data.adapter||'—';
@@ -390,29 +507,50 @@ function render(data){
   $('uptime').textContent=duration(data.uptime_seconds||0);
   $('frame-count').textContent=`${Number(data.frames_received||0).toLocaleString()} total`;
   replaceHtml('check-list',checksFor(displayHealth,data).map((item,index)=>`<div class="check"><i>${index+1}</i><span>${item}</span></div>`).join(''));
-  $('last-check').textContent=`Updated ${new Date().toLocaleTimeString()}`;
-  renderLinkVerification(readings,data);renderConfidence(readings,data);renderBattery(readings);renderRecovery(readings,data);renderFrames(data.recent_frames||[]);renderTraffic(data);renderDeviceLights(data);
+  $('last-check').textContent='Status just checked';
+  renderPage(data);
 }
-async function refresh(){
+function refresh(){
+  if(refreshInFlight)return refreshInFlight;
   if(refreshTimer){clearTimeout(refreshTimer);refreshTimer=null;}
+  refreshInFlight=fetchStatus().finally(()=>{
+    refreshInFlight=null;
+    if(!document.hidden)refreshTimer=setTimeout(refresh,3000);
+  });
+  return refreshInFlight;
+}
+async function fetchStatus(){
   $('refresh').disabled=true;
+  const request=new AbortController();
+  const timeout=setTimeout(()=>request.abort(),10000);
   try{
-    const response=await fetch('api/status',{cache:'no-store'});
+    const response=await fetch('api/status',{cache:'no-store',signal:request.signal});
     if(!response.ok)throw new Error(`HTTP ${response.status}`);
     render(await response.json());
-  }catch(error){
-    $('hero-status').textContent='Status page disconnected';
-    $('diagnosis').textContent='The dashboard cannot reach the local monitor status API. Restart the app and reload this page.';
-    ['hero-light','side-light'].forEach(id=>$(id).className='error');
+  }catch{
+    $('side-status').textContent=latest?'Stale telemetry':'Disconnected';
+    $('side-light').className='error';
+    $('last-check').textContent='Status request failed';
+    const message=latest?'Connection lost. Any values still shown are from the last successful check.':'The dashboard cannot reach the Battery Monitor. Use Refresh to try again.';
+    showTelemetryIssue(message);
+    $('diagnosis').textContent=message;
+    $('diagnostic-finding').textContent=message;
+    $('soc-level').hidden=true;
+    $('time-to-empty').textContent='Unavailable';
+    $('time-to-full').textContent='Unavailable';
+    $('time-to-empty-detail').textContent='Waiting for live battery telemetry';
+    $('time-to-full-detail').textContent='Waiting for live battery telemetry';
+    if(activePage==='battery'&&latest)renderBattery(latest.readings||{});
     renderDeviceLights({adapter_connected:false,bus_active:false});
   }finally{
+    clearTimeout(timeout);
     $('refresh').disabled=false;
-    refreshTimer=setTimeout(refresh,document.hidden?30000:3000);
   }
 }
 $('refresh').addEventListener('click',refresh);
 $('chart-refresh').addEventListener('click',()=>{trendsLoadedAt=0;refreshTrends()});
 document.querySelectorAll('[data-chart-range]').forEach(button=>button.addEventListener('click',()=>{
+  if(selectedChartRange===button.dataset.chartRange)return;
   selectedChartRange=button.dataset.chartRange;
   document.querySelectorAll('[data-chart-range]').forEach(option=>{const active=option===button;option.classList.toggle('active',active);option.setAttribute('aria-pressed',String(active));});
   trendsLoadedAt=0;
@@ -432,5 +570,10 @@ $('emergency-stop').addEventListener('click',async()=>{
 });
 document.addEventListener('visibilitychange',()=>{
   if(!document.hidden)refresh();
+  else if(refreshTimer){
+    clearTimeout(refreshTimer);
+    refreshTimer=null;
+  }
 });
+showPage('overview');
 refresh();

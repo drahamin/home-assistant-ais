@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0
+
+- Match Vineyard Operations' charcoal and gold top navigation, with a responsive battery overview focused on charge, power and runtime.
+- Show connection interruptions and incomplete bank coverage beside the live readings and runtime estimates.
+- Stop status polling in hidden tabs, render detailed views on demand, and load trend charts in small batches.
+
 ## 0.10.1
 
 - Load Week and Month charts from Recorder hourly statistics and daily energy changes.
