@@ -235,8 +235,8 @@ main { max-width: 1480px; margin: 0 auto; padding: 22px clamp(14px, 4vw, 48px) 4
 .adapter-details[open] > summary { margin-bottom: 10px; }
 
 @media (min-width: 1024px) {
-  main:has(#overview.active) { max-width: 1720px; padding: 12px clamp(16px, 2.5vw, 38px) 20px; }
-  main:has(#overview.active) #page-title { margin-bottom: 3px; font-size: 32px; }
+  main { max-width: 1720px; padding: 12px clamp(16px, 2.5vw, 38px) 20px; }
+  #page-title { margin-bottom: 6px; font-size: 32px; }
   .overview-intro { margin: 0 0 7px; }
   .overview-intro .text-button, .pack-overview-heading .text-button { min-height: 32px; padding: 4px 0; }
   .overview-board {
@@ -275,6 +275,98 @@ main { max-width: 1480px; margin: 0 auto; padding: 22px clamp(14px, 4vw, 48px) 4
   .overview-board .pack-link-nodes em { display: none; }
   .overview-board .can-proof { grid-column: 1 / -1; padding: 5px 8px; }
   .overview-board .can-proof b { display: inline; margin-inline-start: 4px; }
+
+  .page .section-head { margin-bottom: 10px; }
+  .page .section-head :is(p, h2) { margin-bottom: 3px; }
+  .page .panel { padding: 12px; }
+  .page .panel-head { gap: 6px; margin-bottom: 8px; }
+  #battery .bank-summary { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+  #battery .reading-card { min-height: 0; padding: 9px 12px; }
+  #battery .reading-card h3 { margin: 3px 0; font-size: 21px; }
+  #battery-pack-sections { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: start; }
+  #battery .battery-pack { min-width: 0; margin: 0; }
+  #battery .pack-title { gap: 8px; margin-bottom: 8px; }
+  #battery .pack-flow { margin-bottom: 7px; padding: 5px 8px; }
+  #battery .pack-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+  #battery .pack-metric, #battery .cell { border-radius: 7px; padding: 5px 7px; }
+  #battery .pack-metric b { font-size: 12px; margin-top: 3px; }
+  #battery .cells-panel { margin-top: 10px; }
+  #battery .cell-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  #battery .cell b { margin-top: 2px; }
+
+  .trends-board {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .trends-board .chart-grid { display: contents; }
+  .trends-board .chart-panel { grid-column: span 3; min-width: 0; margin: 0; }
+  .trends-board .cell-chart-grid .chart-panel { grid-column: span 4; }
+  .trends-board .chart-panel .chart-host { min-height: 0; --plot-height: clamp(148px, 21vh, 230px); }
+  .trends-board .chart-canvas, .trends-board .chart-empty { height: var(--plot-height); min-height: 0; }
+  .trends-board .chart-grid-lines text { font-size: 13px; }
+  .trends-board .chart-panel .panel-head { align-items: start; }
+  .trends-board .chart-panel .panel-head > div > span { margin-top: 2px; }
+  .trends-board .chart-legend { padding-left: 0; gap: 3px 8px; }
+  .trends-board .chart-legend span { font-size: 10px; }
+  .trends-board .chart-legend i { width: 6px; height: 6px; }
+  .trends-board .chart-tooltip { max-height: calc(var(--plot-height) - 12px); }
+
+  #traffic .traffic-summary { gap: 10px; }
+  #traffic .traffic-hero, #recovery .recovery-hero { min-height: 0; padding: 14px 18px; }
+  #traffic .traffic-pulse { width: 66px; height: 66px; }
+  #traffic .traffic-ids-panel, #traffic .frames-panel, #diagnostics .frames-panel,
+  #recovery .safety-banner, #recovery .limit-grid, #wiring .procedure { margin-block: 10px 0; }
+  #traffic .traffic-id-grid { max-height: 23vh; overflow: auto; gap: 5px; }
+  #traffic .traffic-frame-list, #diagnostics .frame-list { max-height: 34vh; }
+  #traffic .traffic-frame, #diagnostics .frame-row { padding-block: 7px; }
+  #recovery .limit-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  #recovery .limit-values { gap: 5px; }
+  #recovery .limit-values div, #recovery .recovery-rate { padding: 8px 10px; }
+  #recovery .setting-row, #diagnostics .setting-row { padding-block: 8px; }
+  #wiring .terminal-row { padding-block: 8px; }
+  #wiring .procedure ol { margin-top: 8px; }
+}
+
+@media (min-width: 1024px) and (max-height: 850px) {
+  main { padding-top: 7px; padding-bottom: 4px; }
+  .operations-bar { min-height: 54px; padding-block: max(4px, env(safe-area-inset-top)) 4px; }
+  #page-title { font-size: 28px; }
+  .overview-board { gap: 8px; }
+  .overview-board .confidence-grid { gap: 5px; }
+  .overview-board .confidence-item { padding-block: 5px; }
+  .overview-board .confidence-item b { font-size: 15px; }
+  .overview-board .confidence-item span { line-height: 1.22; }
+  .overview-board .alert-item { padding: 7px; }
+  .overview-board .link-verification { gap: 5px; padding-block: 7px; }
+  .overview-board .adapter-summary div { padding-block: 5px; }
+  .overview-kpis .metric-card { padding-block: 7px; }
+  .overview-board .runtime-card { padding-block: 8px; }
+  .overview-board .pack-overview-values { margin-top: 6px; }
+  .overview-board :is(.confidence-panel, .alert-panel) { padding-block: 8px; }
+  .overview-board .link-copy p, .overview-board .can-proof span { line-height: 1.25; }
+  #overview .overview-intro .text-button { min-height: 26px; }
+  #battery .pack-metric, #battery .cell { padding-block: 4px; }
+  #battery .pack-metrics, #battery .cell-grid { gap: 3px; }
+  #battery .pack-metric b { margin-top: 1px; }
+  #battery .pack-title-copy span { margin-top: 1px; }
+  #recovery .recovery-hero { padding: 8px 12px; }
+  #recovery .recovery-hero h2 { font-size: 22px; margin-block: 3px; }
+  #recovery .recovery-rate b { font-size: 22px; margin-block: 2px; }
+  #recovery .safety-banner { padding-block: 7px; }
+  #recovery .setting-row { padding-block: 4px; }
+  #recovery .control-note { margin-block: 4px 0; }
+  #recovery .finding { padding-block: 6px; }
+  #recovery .limit-values div { padding-block: 4px; }
+  #recovery .limit-values b { margin-top: 2px; }
+  #recovery .recovery-grid, #recovery .limit-grid { gap: 7px; }
+  #recovery .limit-card { padding-block: 7px; }
+  #trends .section-head { margin-bottom: 7px; }
+  #trends .chart-controls button { min-height: 35px; }
+  .trends-board { gap: 7px; }
+  .trends-board .chart-panel { padding: 8px; }
+  .trends-board .chart-panel .panel-head { margin-bottom: 4px; }
+  .trends-board .chart-panel .chart-host { --plot-height: clamp(135px, 18vh, 160px); }
 }
 
 @media (max-width: 700px) {

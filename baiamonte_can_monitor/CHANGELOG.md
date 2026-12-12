@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.2
+
+- Show all three packs side by side and all seven trends in two rows on desktop. Tighten the remaining desktop pages and keep long traffic logs in their own scroll areas.
+
 ## 0.11.1
 
 - Keep all seven navigation tabs visible and use a compact, two-column Overview on desktop.
