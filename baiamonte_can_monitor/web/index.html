@@ -56,6 +56,7 @@
           <button class="text-button" type="button" data-go="trends">View battery trends <span aria-hidden="true">→</span></button>
         </div>
 
+        <div class="overview-board">
         <div class="overview-kpis">
             <article class="metric-card gold"><span><svg><use href="#i-battery"/></svg></span><div><small>BANK STATE OF CHARGE</small><h3 id="soc">—</h3><meter id="soc-level" min="0" max="100" aria-label="Bank state of charge" hidden></meter><p id="battery-state">Waiting for battery telemetry</p></div></article>
             <article class="metric-card flow-card idle" id="flow-card"><span><svg><use href="#i-pulse"/></svg></span><div><small>BATTERY POWER FLOW</small><h3><i id="flow-arrow" aria-hidden="true">→</i> <span id="power">—</span></h3><p><b id="flow-state">WAITING</b> <span id="flow-direction-detail"></span></p><p><span id="voltage">—</span> · <span id="current">—</span></p></div></article>
@@ -71,10 +72,9 @@
         </div>
         <div class="pack-overview-heading"><h2>Battery packs</h2><button class="text-button" type="button" data-go="battery">View pack details <span aria-hidden="true">→</span></button></div>
         <div class="pack-overview-grid" id="pack-overview-grid"></div>
-        <h2 class="overview-section-title">Connection and adapter</h2>
         <article class="link-verification" id="link-verification" aria-label="Battery communication verification">
           <div class="link-copy">
-            <small>BATTERY LINK</small>
+            <small>CONNECTION AND ADAPTER</small>
             <h3 id="link-title">Checking pack replies</h3>
             <p id="link-summary">Collecting a reply from every configured battery address.</p>
           </div>
@@ -91,6 +91,8 @@
           <div><small>LINK RATE</small><b id="bitrate-summary">Checking</b></div>
           <div><small>MESSAGES RECEIVED</small><b id="frames-summary">—</b></div>
         </div>
+        <details class="adapter-details">
+        <summary>Adapter details and device lights</summary>
         <div class="overview-grid">
           <article class="panel health-panel"><div class="panel-head"><h3>Connection health</h3><span class="status-badge" id="health-badge">Starting</span></div><div class="health-orbit"><span id="health-orbit"><svg><use href="#i-pulse"/></svg></span><div><h2 id="health-title">Checking hardware</h2><p id="diagnosis">The monitor is starting.</p></div></div><button class="text-button" data-go="diagnostics">Open troubleshooting →</button></article>
           <article class="device-lights-card" aria-label="Adapter indicator light software mirror">
@@ -103,6 +105,8 @@
               <span class="terminal-block" aria-hidden="true"><i></i><i></i><i></i></span>
             </div>
           </article>
+        </div>
+        </details>
         </div>
       </section>
 

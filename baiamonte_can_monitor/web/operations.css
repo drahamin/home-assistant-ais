@@ -97,32 +97,31 @@ body { background: var(--paper); color: var(--ink); }
 }
 
 .operations-tabs {
-  display: flex;
-  overflow-x: auto;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 2px;
-  padding: 0 clamp(8px, 2vw, 30px);
+  padding: 0 clamp(6px, 2vw, 24px);
   border-bottom: 1px solid var(--nav-edge);
   background: var(--nav-background);
-  scrollbar-width: thin;
-  scrollbar-color: #655a36 var(--nav-background);
 }
 
 .operations-tabs .nav {
-  flex: 1 0 auto;
+  min-width: 0;
   justify-content: center;
-  min-height: 46px;
-  gap: 7px;
-  padding: 0 clamp(10px, 1.2vw, 18px);
+  min-height: 40px;
+  gap: 6px;
+  padding: 4px 6px;
   border: 0;
   border-bottom: 3px solid transparent;
   border-radius: 8px 8px 0 0;
   color: #d5cfc3;
   font-size: 13px;
-  white-space: nowrap;
+  text-align: center;
+  line-height: 1.15;
   box-shadow: none;
 }
 
-.operations-tabs .nav svg { width: 15px; height: 15px; color: var(--gold); }
+.operations-tabs .nav svg { flex: 0 0 14px; width: 14px; height: 14px; color: var(--gold); }
 .operations-tabs .nav.active { color: #fff; background: #2b2415; border-color: var(--gold); }
 button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .operations-tabs .nav:focus-visible { outline-offset: -4px; }
@@ -146,8 +145,7 @@ main { max-width: 1480px; margin: 0 auto; padding: 22px clamp(14px, 4vw, 48px) 4
 .overview-intro p { margin: 0; color: var(--muted); font-size: 13px; }
 .overview-intro { margin: -5px 0 7px; }
 .pack-overview-heading { margin: 16px 0 3px; }
-.pack-overview-heading h2, .overview-section-title { margin: 0; font-size: 22px; }
-.overview-section-title { margin-top: 22px; }
+.pack-overview-heading h2 { margin: 0; font-size: 22px; }
 .pack-overview-heading + .pack-overview-grid { margin-top: 0; }
 .overview-kpis {
   display: grid;
@@ -200,6 +198,101 @@ main { max-width: 1480px; margin: 0 auto; padding: 22px clamp(14px, 4vw, 48px) 4
 .health-panel .health-orbit h2 { font-size: 20px; }
 .page .runtime-card.discharge-runtime { border-inline-start-color: #c58b31; }
 .page .runtime-card.charge-runtime { border-inline-start-color: #66966f; }
+
+.overview-board {
+  display: grid;
+  gap: 12px;
+}
+.overview-board > * { min-width: 0; margin-block: 0; }
+.overview-board .pack-overview-heading { margin-bottom: -9px; }
+.overview-board .runtime-grid,
+.overview-board .monitoring-grid,
+.overview-board .pack-overview-grid { gap: 10px; }
+.overview-board .runtime-card {
+  min-height: 0;
+  padding: 12px 15px;
+}
+.overview-board .runtime-card h3 { margin: 4px 0; font-size: clamp(21px, 2.4vw, 29px); }
+.overview-board .runtime-card > span { flex-basis: 36px; width: 36px; height: 36px; border-radius: 10px; font-size: 20px; }
+.overview-board :is(.confidence-panel, .alert-panel, .pack-overview) { padding: 12px; }
+.overview-board .panel-head { margin-bottom: 8px; }
+.overview-board .confidence-item { min-height: 0; padding: 8px 10px; }
+.overview-board .confidence-item b { margin-top: 3px; font-size: 17px; }
+.overview-board .confidence-item span { margin-top: 3px; font-size: 11px; }
+.overview-board .pack-overview-values { gap: 4px; }
+.overview-board .pack-overview-values div { min-width: 0; padding: 5px 7px; }
+.overview-board .pack-flow { margin-bottom: 6px; padding: 5px 8px; }
+.overview-board .adapter-summary div { padding: 9px 12px; }
+.adapter-details > summary {
+  width: fit-content;
+  padding: 5px 0;
+  color: var(--gold-text);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 750;
+}
+.adapter-details > summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.adapter-details[open] > summary { margin-bottom: 10px; }
+
+@media (min-width: 1024px) {
+  main:has(#overview.active) { max-width: 1720px; padding: 12px clamp(16px, 2.5vw, 38px) 20px; }
+  main:has(#overview.active) #page-title { margin-bottom: 3px; font-size: 32px; }
+  .overview-intro { margin: 0 0 7px; }
+  .overview-intro .text-button, .pack-overview-heading .text-button { min-height: 32px; padding: 4px 0; }
+  .overview-board {
+    grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
+    grid-template-areas:
+      "bank monitoring"
+      "runtime monitoring"
+      "pack-heading monitoring"
+      "packs link"
+      "packs adapter"
+      "details details";
+    align-items: start;
+  }
+  .overview-board .overview-kpis { grid-area: bank; }
+  .overview-board .runtime-grid { grid-area: runtime; }
+  .overview-board .monitoring-grid { grid-area: monitoring; grid-template-columns: 1fr; }
+  .overview-board .pack-overview-heading { grid-area: pack-heading; }
+  .overview-board .pack-overview-grid { grid-area: packs; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .overview-board .link-verification { grid-area: link; }
+  .overview-board .adapter-summary { grid-area: adapter; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .overview-board .adapter-summary div:nth-child(2) { border-inline-end: 0; }
+  .overview-board .adapter-summary div:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+  .overview-board .adapter-details { grid-area: details; }
+  .overview-kpis .metric-card { gap: 8px; padding: 11px; }
+  .overview-kpis .metric-card > span { width: 30px; height: 30px; border-radius: 8px; }
+  .overview-kpis .metric-card h3 { margin-top: 2px; font-size: clamp(21px, 2.3vw, 30px); }
+  .overview-board .link-verification {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 9px;
+    padding: 10px 12px;
+  }
+  .overview-board .link-copy h3 { margin-block: 3px; font-size: 17px; }
+  .overview-board .pack-link-nodes { min-width: 78px; }
+  .overview-board .pack-link-nodes > span { flex-basis: 26px; width: 26px; height: 26px; font-size: 10px; }
+  .overview-board .pack-link-nodes > i { min-width: 7px; }
+  .overview-board .pack-link-nodes em { display: none; }
+  .overview-board .can-proof { grid-column: 1 / -1; padding: 5px 8px; }
+  .overview-board .can-proof b { display: inline; margin-inline-start: 4px; }
+}
+
+@media (max-width: 700px) {
+  .operations-tabs { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .operations-tabs .nav {
+    grid-column: span 2;
+    min-height: 44px;
+    gap: 4px;
+    padding-inline: 2px;
+    font-size: 11px;
+    white-space: normal;
+  }
+  .operations-tabs .nav:nth-child(5) { grid-column: 2 / span 2; }
+}
+
+@media (max-width: 360px) {
+  .operations-tabs .nav svg { display: none; }
+}
 
 @media (max-width: 760px) {
   main { padding-bottom: calc(30px + env(safe-area-inset-bottom)); }

@@ -29,7 +29,6 @@ function showPage(id, {focusHeading = false} = {}){
     else button.removeAttribute('aria-current');
   });
   $('page-title').textContent=titles[id];
-  navButtons.find(button=>button.dataset.page===id)?.scrollIntoView({block:'nearest',inline:'nearest'});
   window.scrollTo({top:0});
   if(focusHeading)$('page-title').focus({preventScroll:true});
   if(latest)renderPage(latest);
@@ -351,7 +350,8 @@ function renderPackOverview(readings,data){
     const direction=flowState(readings,prefix), directionLabel=awaiting?'AWAITING CONNECTION':direction==='charging'?'CHARGING ↓':direction==='discharging'?'DISCHARGING ↑':direction==='idle'?'IDLE':'WAITING';
     const statusLabel=awaiting?'READY FOR INSTALL':online?(balance==='attention'?'ATTENTION':'ONLINE'):'OFFLINE';
     const communication=packCommunication(data,address);
-    return `<article class="pack-overview ${awaiting?'standby-pack':''}"><div class="pack-overview-head"><div><small class="pack-kicker">BATTERY ${address} · ADDRESS ${address}</small><h3>${awaiting?'Prepared':value(readings,prefix+'battery_soc','Waiting')}</h3></div><span class="pack-status ${awaiting?'planned':online?(balance==='attention'?'attention':'online'):''}">${statusLabel}</span></div><div class="pack-flow ${awaiting?'waiting':direction}">${directionLabel}</div><div class="pack-overview-values"><div><small>VOLTAGE</small><b>${awaiting?'—':value(readings,prefix+'battery_voltage')}</b></div><div><small>CURRENT</small><b>${awaiting?'—':flowValue(readings,prefix,'battery_current')}</b></div><div><small>SHARE</small><b>${awaiting?'—':value(readings,prefix+'current_share')}</b></div><div><small>CELLS</small><b>${awaiting?'—':value(readings,prefix+'cell_voltage_difference')}</b></div><div><small>TEMP</small><b>${awaiting?'—':value(readings,prefix+'pack_temperature')}</b></div><div><small>LINK</small><b>${awaiting?'—':communication.quality===null?'Learning':`${communication.quality.toFixed(0)}%`}</b></div></div></article>`;
+    const current=numeric(readings,prefix+'battery_current');
+    return `<article class="pack-overview ${awaiting?'standby-pack':''}"><div class="pack-overview-head"><div><small class="pack-kicker">BATTERY ${address} · ADDRESS ${address}</small><h3>${awaiting?'Prepared':value(readings,prefix+'battery_soc','Waiting')}</h3></div><span class="pack-status ${awaiting?'planned':online?(balance==='attention'?'attention':'online'):''}">${statusLabel}</span></div><div class="pack-flow ${awaiting?'waiting':direction}">${directionLabel}</div><div class="pack-overview-values"><div><small>VOLTAGE</small><b>${awaiting?'—':value(readings,prefix+'battery_voltage')}</b></div><div><small>CURRENT</small><b>${awaiting?'—':current===null?'—':`${Math.abs(current).toFixed(1)} A`}</b></div><div><small>SHARE</small><b>${awaiting?'—':value(readings,prefix+'current_share')}</b></div><div><small>CELLS</small><b>${awaiting?'—':value(readings,prefix+'cell_voltage_difference')}</b></div><div><small>TEMP</small><b>${awaiting?'—':value(readings,prefix+'pack_temperature')}</b></div><div><small>LINK</small><b>${awaiting?'—':communication.quality===null?'Learning':`${communication.quality.toFixed(0)}%`}</b></div></div></article>`;
   }).join(''));
 }
 function renderRecovery(readings,data){
