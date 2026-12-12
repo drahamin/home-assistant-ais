@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.1
+
+- Keep all seven navigation tabs visible and use a compact, two-column Overview on desktop.
+
 ## 0.11.0
 
 - Match Vineyard Operations' charcoal and gold top navigation, with a responsive battery overview focused on charge, power and runtime.
