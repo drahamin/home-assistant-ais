@@ -329,7 +329,38 @@ main { max-width: 1480px; margin: 0 auto; padding: 22px clamp(14px, 4vw, 48px) 4
 }
 
 @media (min-width: 1024px) and (max-height: 850px) {
-  main:has(#trends.active) { padding-top: 7px; padding-bottom: 8px; }
+  main { padding-top: 7px; padding-bottom: 4px; }
+  .operations-bar { min-height: 54px; padding-block: max(4px, env(safe-area-inset-top)) 4px; }
+  #page-title { font-size: 28px; }
+  .overview-board { gap: 8px; }
+  .overview-board .confidence-grid { gap: 5px; }
+  .overview-board .confidence-item { padding-block: 5px; }
+  .overview-board .confidence-item b { font-size: 15px; }
+  .overview-board .confidence-item span { line-height: 1.22; }
+  .overview-board .alert-item { padding: 7px; }
+  .overview-board .link-verification { gap: 5px; padding-block: 7px; }
+  .overview-board .adapter-summary div { padding-block: 5px; }
+  .overview-kpis .metric-card { padding-block: 7px; }
+  .overview-board .runtime-card { padding-block: 8px; }
+  .overview-board .pack-overview-values { margin-top: 6px; }
+  .overview-board :is(.confidence-panel, .alert-panel) { padding-block: 8px; }
+  .overview-board .link-copy p, .overview-board .can-proof span { line-height: 1.25; }
+  #overview .overview-intro .text-button { min-height: 26px; }
+  #battery .pack-metric, #battery .cell { padding-block: 4px; }
+  #battery .pack-metrics, #battery .cell-grid { gap: 3px; }
+  #battery .pack-metric b { margin-top: 1px; }
+  #battery .pack-title-copy span { margin-top: 1px; }
+  #recovery .recovery-hero { padding: 8px 12px; }
+  #recovery .recovery-hero h2 { font-size: 22px; margin-block: 3px; }
+  #recovery .recovery-rate b { font-size: 22px; margin-block: 2px; }
+  #recovery .safety-banner { padding-block: 7px; }
+  #recovery .setting-row { padding-block: 4px; }
+  #recovery .control-note { margin-block: 4px 0; }
+  #recovery .finding { padding-block: 6px; }
+  #recovery .limit-values div { padding-block: 4px; }
+  #recovery .limit-values b { margin-top: 2px; }
+  #recovery .recovery-grid, #recovery .limit-grid { gap: 7px; }
+  #recovery .limit-card { padding-block: 7px; }
   #trends .section-head { margin-bottom: 7px; }
   #trends .chart-controls button { min-height: 35px; }
   .trends-board { gap: 7px; }
