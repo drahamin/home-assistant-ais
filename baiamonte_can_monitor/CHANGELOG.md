@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.4
+
+- Timestamp the charge percentage, power, and stored energy reports sent to Home Assistant, including when the values are unchanged.
+
 ## 0.11.3
 
 - Publish queued readings in arrival order so frequent power changes cannot delay battery charge and energy reports indefinitely.

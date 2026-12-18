@@ -9,6 +9,7 @@ import urllib.error
 import urllib.request
 from collections import OrderedDict
 from collections.abc import Callable
+from datetime import datetime, timezone
 
 
 class StatePublisher:
@@ -22,6 +23,7 @@ class StatePublisher:
         error_callback: Callable[[str | None], None] | None = None,
         request_timeout: float = 5.0,
         refresh_interval: float = 300.0,
+        timestamped_entities: frozenset[str] = frozenset(),
     ) -> None:
         self.api_base = api_base.rstrip("/")
         self.token = token
@@ -29,6 +31,7 @@ class StatePublisher:
         self.error_callback = error_callback
         self.request_timeout = request_timeout
         self.refresh_interval = refresh_interval
+        self.timestamped_entities = timestamped_entities
         self._condition = threading.Condition()
         self._pending: OrderedDict[str, bytes] = OrderedDict()
         self._last_sent: dict[str, bytes] = {}
@@ -103,9 +106,14 @@ class StatePublisher:
             if item is None:
                 return
             entity_id, payload = item
+            body = payload
+            if entity_id in self.timestamped_entities:
+                report = json.loads(payload)
+                report.setdefault("attributes", {})["telemetry_published_at"] = datetime.now(timezone.utc).isoformat()
+                body = json.dumps(report, separators=(",", ":")).encode()
             request = urllib.request.Request(
                 f"{self.api_base}/{entity_id}",
-                data=payload,
+                data=body,
                 method="POST",
                 headers=headers,
             )

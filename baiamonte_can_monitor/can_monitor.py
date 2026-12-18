@@ -504,6 +504,11 @@ def main() -> int:
         TOKEN,
         log,
         error_callback=lambda error: update_status(last_error=error),
+        # A changing report attribute keeps HA's REST timestamp current while
+        # its state-of-charge, idle power and stored energy stay unchanged.
+        timestamped_entities=frozenset(
+            f"sensor.{ENTITY_PREFIX}_bank_{reading}" for reading in ("soc", "power", "remaining_energy")
+        ),
     )
     PUBLISHER.start()
     RECOVERY_CONTROLLER = RecoveryController(options, TOKEN, log)
