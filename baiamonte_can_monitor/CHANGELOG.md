@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.3
+
+- Publish queued readings in arrival order so frequent power changes cannot delay battery charge and energy reports indefinitely.
+- Honor retry delays when new readings arrive during a Home Assistant outage.
+
 ## 0.11.2
 
 - Show all three packs side by side and all seven trends in two rows on desktop. Tighten the remaining desktop pages and keep long traffic logs in their own scroll areas.

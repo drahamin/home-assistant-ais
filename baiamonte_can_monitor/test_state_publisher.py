@@ -30,6 +30,28 @@ class StatePublisherTests(unittest.TestCase):
         publisher.queue("sensor.voltage", {"state": 51.3, "attributes": {"unit": "V"}})
         self.assertEqual(publisher.pending_count, 1)
 
+    def test_fast_readings_do_not_starve_a_queued_charge_report(self):
+        publisher = StatePublisher("http://example/states", "token", lambda _message: None)
+        publisher.queue("sensor.bank_soc", {"state": 99})
+        for value in range(50):
+            publisher.queue("sensor.bank_power", {"state": value})
+        publisher.queue("sensor.bank_soc", {"state": 100})
+
+        entity, payload = publisher._next()
+        self.assertEqual(entity, "sensor.bank_soc")
+        self.assertEqual(json.loads(payload)["state"], 100)
+        entity, payload = publisher._next()
+        self.assertEqual(entity, "sensor.bank_power")
+        self.assertEqual(json.loads(payload)["state"], 49)
+
+    def test_retry_waits_behind_other_pending_readings(self):
+        publisher = StatePublisher("http://example/states", "token", lambda _message: None)
+        publisher.queue("sensor.bank_soc", {"state": 100})
+        publisher._put_back_if_current("sensor.failed", b'{"state":true}')
+
+        self.assertEqual(publisher._next()[0], "sensor.bank_soc")
+        self.assertEqual(publisher._next()[0], "sensor.failed")
+
     def test_unchanged_state_is_periodically_refreshed(self):
         publisher = StatePublisher("http://example/states", "token", lambda _message: None, refresh_interval=60)
         payload = {"state": 28, "attributes": {"unit": "%"}}
