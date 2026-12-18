@@ -83,6 +83,31 @@ class StatePublisherTests(unittest.TestCase):
         self.assertEqual(sent[0][0], "http://example/states/sensor.voltage")
         self.assertEqual(sent[0][1]["state"], 51.2)
 
+    def test_published_timestamp_does_not_defeat_duplicate_coalescing(self):
+        sent = []
+        payload = {"state": 100, "attributes": {"unit": "%"}}
+        publisher = StatePublisher(
+            "http://example/states", "token", lambda _message: None,
+            timestamped_entities=frozenset({"sensor.soc"}),
+        )
+        finished = threading.Event()
+        publisher.error_callback = lambda _status: finished.set()
+
+        def urlopen(request, timeout):
+            sent.append(json.loads(request.data))
+            return _Response()
+
+        with patch("urllib.request.urlopen", side_effect=urlopen):
+            publisher.queue("sensor.soc", payload)
+            publisher.start()
+            self.assertTrue(finished.wait(1))
+            publisher.stop()
+        self.assertEqual(sent[0]["state"], 100)
+        self.assertEqual(sent[0]["attributes"]["unit"], "%")
+        self.assertIn("telemetry_published_at", sent[0]["attributes"])
+        publisher.queue("sensor.soc", payload)
+        self.assertEqual(publisher.pending_count, 0)
+
     def test_queue_is_non_blocking_when_api_is_slow(self):
         release = threading.Event()
         entered = threading.Event()
