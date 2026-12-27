@@ -18,11 +18,16 @@ from collections import deque
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from statistics import median
 from urllib.parse import urlparse
 
 from astral import Observer
 
-from solar_forecast import LOOKBACK_DAYS, ROME, display_forecast_values, local_forecast, midnight, reconstructed_days, solcast_forecast, weather_hours
+from solar_forecast import (
+    LOOKBACK_DAYS, ROME, display_forecast_values, fresh_solar_reading, irradiance_response,
+    live_solar_adjustment, local_forecast, midnight, reconstructed_days, revise_today,
+    solcast_forecast, weather_hours,
+)
 
 from solar_learning import accuracy_archive, apply_learning, archive_forecast, evaluate_forecasts, load_learning, save_learning
 
@@ -2109,7 +2114,12 @@ def local_solar_forecast_loop() -> None:
     bank = str(options.get("fallback_battery_power_entity", "sensor.baiamonte_can_bank_power"))
     optional_sources = [configured_generator_power_entity(options), str(options.get("fallback_grid_power_entity", "")).strip()]
     sources = [load, bank, *(entity for entity in optional_sources if entity)]
+    solar_power_entity = f"sensor.{ENTITY_PREFIX}_solar_input_power"
+    energy_today_entity = f"sensor.{ENTITY_PREFIX}_solar_input_energy_today"
+    irradiance_entity = "sensor.gw2000a_solar_radiation"
     training_day = None
+    recent_adjustments = deque(maxlen=3)
+    response = {}
     profiles = {}
     observer = None
     cached_cloud = {}
@@ -2129,10 +2139,11 @@ def local_solar_forecast_loop() -> None:
         today = datetime.now(ROME).date()
         tomorrow = today + timedelta(days=1)
         if training_day != today:
+            recent_adjustments.clear()
             try:
                 config = _forecast_api("config")
                 data = _forecast_api("services/recorder/get_statistics?return_response", {
-                    "statistic_ids": sources,
+                    "statistic_ids": [*sources, solar_power_entity, irradiance_entity],
                     "start_time": midnight(today - timedelta(days=LOOKBACK_DAYS)).isoformat(),
                     "end_time": midnight(today).isoformat(),
                     "period": "hour",
@@ -2144,6 +2155,9 @@ def local_solar_forecast_loop() -> None:
                 profiles = reconstructed_days(
                     statistics, sources, observer, today,
                     battery_discharge_positive=battery_discharge_positive,
+                )
+                response = irradiance_response(
+                    statistics.get(solar_power_entity, []), statistics.get(irradiance_entity, []),
                 )
                 training_day = today
             except (OSError, KeyError, TypeError, ValueError) as exc:
@@ -2182,6 +2196,23 @@ def local_solar_forecast_loop() -> None:
             training_day = None
         archived = records.get(tomorrow.isoformat()) if saved_records == serialized else None
         learning["next_forecast_saved_at"] = archived.get("issued_at") if archived else None
+        power_state = get_home_assistant_state(solar_power_entity)
+        energy_state = get_home_assistant_state(energy_today_entity) or {}
+        irradiance_state = get_home_assistant_state(irradiance_entity)
+        now = datetime.now(ROME)
+        adjustment, fitted = live_solar_adjustment(
+            forecast, now, fresh_solar_reading(power_state, "W", now),
+            fresh_solar_reading(irradiance_state, "W/m²", now), response,
+        )
+        if adjustment is None:
+            recent_adjustments.clear()
+        else:
+            recent_adjustments.append(adjustment)
+        forecast = revise_today(
+            forecast, now, fresh_solar_reading(energy_state, "kWh", now),
+            (energy_state.get("attributes") or {}).get("quality", ""),
+            median(recent_adjustments) if recent_adjustments else None, fitted,
+        )
         published_entities = [entity_id]
         publish_state(entity_id, forecast.get("total_kwh", "unavailable"), {
             **forecast,
@@ -2205,7 +2236,7 @@ def local_solar_forecast_loop() -> None:
                 "icon": "mdi:chart-timeline-variant",
                 "forecasts": archive,
             }, 0)
-        values = display_forecast_values(forecast, next_day, datetime.now(ROME))
+        values = display_forecast_values(forecast, next_day, now)
         labels = {
             "power_now": ("Local Solar Forecast Now", "W"),
             "remaining": ("Local Solar Forecast Remaining", "kWh"),
