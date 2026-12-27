@@ -1,3 +1,8 @@
+## 1.4.12
+
+- Revise today's solar projection using recorded generation so far and a weather-adjusted forecast for the remaining daylight.
+- Use the weather station's live irradiance with hour-specific production fits when the historical readings support them. Ignore stale readings and keep the day-ahead accuracy archive independent of the live adjustment.
+
 ## 1.4.11
 
 - Restore forecast entities after a Home Assistant restart without waiting for the next ten-minute model update.

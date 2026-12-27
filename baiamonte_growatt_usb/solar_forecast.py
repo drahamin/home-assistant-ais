@@ -3,7 +3,7 @@
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta, timezone
 from math import isfinite
-from statistics import median
+from statistics import StatisticsError, correlation, median
 from zoneinfo import ZoneInfo
 
 from astral import Observer
@@ -186,6 +186,94 @@ def local_forecast(
             {"observed_at": stamp.astimezone(ROME).isoformat(), "power_w": round(power * scale, 1)}
             for stamp, power in zip(target_hours, estimates)
         ],
+    }
+
+
+def irradiance_response(power_rows: list[dict], irradiance_rows: list[dict]) -> dict[int, float]:
+    """Fit a local watts-per-irradiance factor separately for each estate hour."""
+    power = {_hour(row.get("start")): _number(row.get("mean")) for row in power_rows}
+    pairs = defaultdict(list)
+    for row in irradiance_rows:
+        stamp = _hour(row.get("start"))
+        radiation = _number(row.get("mean"))
+        watts = power.get(stamp)
+        if stamp is not None and radiation is not None and radiation >= 35 and watts is not None and watts > 0:
+            pairs[stamp.astimezone(ROME).hour].append((radiation, watts))
+    fitted = {}
+    for hour, readings in pairs.items():
+        if len(readings) < 6:
+            continue
+        try:
+            strength = correlation(*zip(*readings))
+        except StatisticsError:
+            continue
+        if strength >= 0.6:
+            fitted[hour] = median(watts / radiation for radiation, watts in readings)
+    return fitted
+
+
+def fresh_solar_reading(state: dict | None, unit: str, now: datetime) -> float | None:
+    state = state or {}
+    if (state.get("attributes") or {}).get("unit_of_measurement") != unit:
+        return None
+    value = _number(state.get("state"))
+    try:
+        reported = datetime.fromisoformat(state.get("last_reported") or state.get("last_updated"))
+    except (TypeError, ValueError):
+        return None
+    if (value is None or value < 0 or reported.tzinfo is None
+            or reported.astimezone(ROME).date() != now.astimezone(ROME).date()
+            or not timedelta(0) <= now - reported <= timedelta(minutes=6)):
+        return None
+    return value
+
+
+def live_solar_adjustment(
+    forecast: dict, now: datetime, power_w: float | None, irradiance_w_m2: float | None,
+    response: dict[int, float],
+) -> tuple[float | None, bool]:
+    """Compare recent production with the current hour of the outlook."""
+    expected = display_forecast_values(forecast, {}, now)["power_now"]
+    if power_w is None or irradiance_w_m2 is None or not expected or expected < 150:
+        return None, False
+    if irradiance_w_m2 < 35 or (power_w < 50 and irradiance_w_m2 >= 100):
+        return None, False
+    factor = response.get(now.astimezone(ROME).hour)
+    if factor is not None:
+        weather_watts = irradiance_w_m2 * factor
+        power_w = 0.7 * power_w + 0.3 * weather_watts
+    return min(1.5, max(0.6, power_w / expected)), factor is not None
+
+
+def revise_today(
+    forecast: dict, now: datetime, generated_kwh: float | None, source_quality: str,
+    adjustment: float | None, uses_irradiance_fit: bool,
+) -> dict:
+    """Add production so far to the future curve with a bounded, short-lived correction."""
+    base_total = forecast.get("total_kwh")
+    if generated_kwh is None or source_quality not in {"measured", "estimated"} or base_total is None:
+        return {**forecast, "intraday": {"mode": "forecast_only"}}
+    points = []
+    for row in forecast["points"]:
+        stamp = _hour(row["observed_at"])
+        factor = 1.0
+        if adjustment is not None and stamp is not None and stamp + HOUR > now:
+            lead_hours = max(0, (stamp - now) / HOUR)
+            factor += (adjustment - 1) * 0.65 * max(0, 1 - lead_hours / 2)
+        points.append({**row, "power_w": round(row["power_w"] * factor, 1)})
+    revised = {**forecast, "points": points}
+    remaining = display_forecast_values(revised, {}, now)["remaining"]
+    if remaining is None:
+        return {**forecast, "intraday": {"mode": "forecast_only"}}
+    mode = "production_so_far" if adjustment is None else "weather_and_production"
+    return {
+        **revised,
+        "total_kwh": round(generated_kwh + remaining, 2),
+        "intraday": {
+            "mode": mode, "day_forecast_kwh": base_total, "generated_kwh": generated_kwh,
+            "remaining_kwh": remaining, "production_quality": source_quality,
+            "irradiance_fit_used": uses_irradiance_fit and adjustment is not None,
+        },
     }
 
 

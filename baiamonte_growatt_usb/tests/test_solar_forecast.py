@@ -1,12 +1,15 @@
 import sys
 import unittest
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from astral import Observer
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from solar_forecast import display_forecast_values, midnight, local_forecast, reconstructed_days, solcast_forecast, weather_hours
+from solar_forecast import (
+    display_forecast_values, fresh_solar_reading, irradiance_response, live_solar_adjustment,
+    local_forecast, midnight, reconstructed_days, revise_today, solcast_forecast, weather_hours,
+)
 
 
 class LocalForecastTests(unittest.TestCase):
@@ -81,3 +84,61 @@ class LocalForecastTests(unittest.TestCase):
             "peak": 2000, "peak_time": "2026-11-21T11:00:00+00:00",
         })
         self.assertIsNone(display_forecast_values({"target_day": "2026-11-20"}, {}, now)["remaining"])
+
+
+class IntradayForecastTests(unittest.TestCase):
+    def setUp(self):
+        self.now = datetime(2026, 12, 27, 12, 14, tzinfo=timezone.utc)
+        self.forecast = {
+            "target_day": "2026-12-27", "total_kwh": 4.85,
+            "points": [
+                {"observed_at": f"2026-12-27T{hour:02}:00:00+00:00", "power_w": watts}
+                for hour, watts in [(11, 1715), (12, 720), (13, 500), (14, 270), (15, 100)]
+            ],
+        }
+
+    def test_live_production_revises_total_without_rewriting_past_hours(self):
+        ratio, fitted = live_solar_adjustment(self.forecast, self.now, 1590.5, 188.63, {13: 6})
+        revised = revise_today(self.forecast, self.now, 6.576, "estimated", ratio, fitted)
+        remaining = display_forecast_values(revised, {}, self.now)["remaining"]
+        self.assertEqual(revised["total_kwh"], round(6.576 + remaining, 2))
+        self.assertEqual(revised["intraday"]["day_forecast_kwh"], 4.85)
+        self.assertTrue(revised["intraday"]["irradiance_fit_used"])
+        self.assertGreater(revised["points"][1]["power_w"], self.forecast["points"][1]["power_w"])
+        self.assertEqual(revised["points"][0], self.forecast["points"][0])
+        self.assertEqual(revised["points"][-1], self.forecast["points"][-1])
+        self.assertEqual(self.forecast["total_kwh"], 4.85)
+
+    def test_stale_data_leaves_the_original_outlook(self):
+        sample = {
+            "state": "6.576", "last_updated": "2026-12-27T11:59:00+00:00",
+            "attributes": {"unit_of_measurement": "kWh"},
+        }
+        self.assertIsNone(fresh_solar_reading(sample, "kWh", self.now))
+        sample["last_updated"] = "2026-12-27T12:14:30+00:00"
+        self.assertIsNone(fresh_solar_reading(sample, "kWh", self.now))
+        sample["last_updated"] = "2026-12-27T12:12:00+00:00"
+        self.assertEqual(fresh_solar_reading(sample, "kWh", self.now), 6.576)
+        self.assertIsNone(fresh_solar_reading(sample, "W", self.now))
+        result = revise_today(self.forecast, self.now, None, "", None, False)
+        self.assertEqual(result["total_kwh"], 4.85)
+        self.assertEqual(result["intraday"]["mode"], "forecast_only")
+
+    def test_no_live_weather_or_bright_zero_power_keeps_the_baseline_tail(self):
+        for power, irradiance in [(800, None), (0, 200)]:
+            self.assertEqual(live_solar_adjustment(self.forecast, self.now, power, irradiance, {}), (None, False))
+        result = revise_today(self.forecast, self.now, 6.576, "estimated", None, False)
+        self.assertEqual(result["points"], self.forecast["points"])
+        self.assertEqual(result["intraday"]["mode"], "production_so_far")
+
+    def test_fits_a_repeatable_hour_and_rejects_inverse_or_undersampled_hours(self):
+        watts, irradiance = [], []
+        for index in range(7):
+            sun = 80 + index * 20
+            for hour, output in [(8, 1200 - sun * 3), (12, 4 * sun), (14, 4 * sun)]:
+                if hour == 14 and index > 2:
+                    continue
+                at = datetime(2026, 12, 18 + index, hour, tzinfo=timezone.utc).isoformat()
+                watts.append({"start": at, "mean": output})
+                irradiance.append({"start": at, "mean": sun})
+        self.assertEqual(irradiance_response(watts, irradiance), {13: 4})
